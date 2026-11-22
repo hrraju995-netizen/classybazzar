@@ -93,6 +93,36 @@ class OrderInvoicePdfService
      */
     public function renderPdf(Order $order): string
     {
+        return $this->assembleMultiPagePdf([$this->buildPageStream($order)]);
+    }
+
+    /**
+     * Build a single multi-page A4 PDF containing invoices for multiple orders (1 page per order).
+     *
+     * @param  iterable<int, Order>  $orders
+     */
+    public function renderMultiPdf(iterable $orders): string
+    {
+        $pageStreams = [];
+
+        foreach ($orders as $order) {
+            if ($order instanceof Order) {
+                $pageStreams[] = $this->buildPageStream($order);
+            }
+        }
+
+        if ($pageStreams === []) {
+            $pageStreams[] = $this->text(40, 780, 'No orders selected.', 'F2', 12, [0.1, 0.1, 0.1]);
+        }
+
+        return $this->assembleMultiPagePdf($pageStreams);
+    }
+
+    /**
+     * Build the PDF content stream for a single order page.
+     */
+    protected function buildPageStream(Order $order): string
+    {
         $order->loadMissing(['items']);
 
         $siteName = $this->cleanText((string) Setting::get('site.name', 'Classybazar'));
@@ -294,9 +324,7 @@ class OrderInvoicePdfService
         $ops[] = $this->textRight($marginR, 46, 'Generated: '.now()->format('d M Y, h:i A'), 'F1', 8.2, [0.45, 0.50, 0.58]);
         $ops[] = $this->textRight($marginR, 33, 'Order ID: '.$this->cleanText($order->order_number), 'F2', 8.2, [0.30, 0.35, 0.42]);
 
-        $stream = implode("\n", $ops);
-
-        return $this->assemblePdfDocument($stream);
+        return implode("\n", $ops);
     }
 
     protected function formatBdt(int $poisha): string
@@ -401,14 +429,37 @@ class OrderInvoicePdfService
 
     protected function assemblePdfDocument(string $contentStream): string
     {
+        return $this->assembleMultiPagePdf([$contentStream]);
+    }
+
+    /**
+     * Assemble a multi-page %PDF-1.4 document from an array of page content streams.
+     *
+     * @param  array<int, string>  $pageStreams
+     */
+    protected function assembleMultiPagePdf(array $pageStreams): string
+    {
         $objects = [
             1 => '<< /Type /Catalog /Pages 2 0 R >>',
-            2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-            3 => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>',
-            4 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
-            5 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
-            6 => "<< /Length ".strlen($contentStream)." >>\nstream\n".$contentStream."\nendstream",
+            2 => '', // placeholder for Pages dictionary
+            3 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+            4 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
         ];
+
+        $nextId = 5;
+        $kidRefs = [];
+
+        foreach ($pageStreams as $stream) {
+            $pageId = $nextId++;
+            $contentId = $nextId++;
+
+            $kidRefs[] = "{$pageId} 0 R";
+            $objects[$pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {$contentId} 0 R >>";
+            $objects[$contentId] = "<< /Length ".strlen($stream)." >>\nstream\n".$stream."\nendstream";
+        }
+
+        $pageCount = count($kidRefs);
+        $objects[2] = '<< /Type /Pages /Kids ['.implode(' ', $kidRefs)."] /Count {$pageCount} >>";
 
         $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
         $offsets = [];

@@ -5,10 +5,15 @@ namespace App\Filament\Resources\Orders\Tables;
 use App\Models\Order;
 use App\Services\Couriers\CourierException;
 use App\Services\Couriers\CourierManager;
+use App\Services\OrderInvoicePdfService;
 use App\Services\OrderService;
 use App\Support\Media;
 use App\Support\Money;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -19,6 +24,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 
 class OrdersTable
 {
@@ -197,6 +203,128 @@ class OrdersTable
                         $orders->updateStatus($record, $data['status'], $data['description'] ?? null);
                     })
                     ->successNotificationTitle('Order status updated'),
+
+                DeleteAction::make(),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('bulkDownloadInvoices')
+                        ->label('Download Invoices (PDF)')
+                        ->icon('heroicon-o-arrow-down-tray')
+                        ->color('info')
+                        ->action(function (Collection $records, OrderInvoicePdfService $pdf) {
+                            $records->loadMissing(['items']);
+                            $binary = $pdf->renderMultiPdf($records);
+                            $filename = 'Invoices-'.now()->format('Ymd-His').'-('.$records->count().').pdf';
+
+                            return response()->streamDownload(function () use ($binary): void {
+                                echo $binary;
+                            }, $filename, [
+                                'Content-Type' => 'application/pdf',
+                            ]);
+                        })
+                        ->deselectRecordsAfterCompletion(),
+
+                    BulkAction::make('bulkSendToCourier')
+                        ->label('Send to Courier (Pathao / Steadfast)')
+                        ->icon('heroicon-o-paper-airplane')
+                        ->color('success')
+                        ->schema([
+                            Select::make('courier')
+                                ->label('Select Courier')
+                                ->options(function () {
+                                    $available = app(CourierManager::class)->available();
+
+                                    return count($available) > 0
+                                        ? $available
+                                        : ['steadfast' => 'Steadfast (configure API key in Settings)', 'pathao' => 'Pathao (configure API key in Settings)'];
+                                })
+                                ->required(),
+                        ])
+                        ->requiresConfirmation()
+                        ->modalHeading('Send selected orders to courier')
+                        ->modalDescription('All eligible orders will be pushed to the chosen courier and marked as In Transit. Orders already sent or cancelled/delivered will be skipped.')
+                        ->action(function (Collection $records, array $data, CourierManager $couriers): void {
+                            $available = $couriers->available();
+                            if (! isset($available[$data['courier']])) {
+                                Notification::make()->danger()
+                                    ->title('Courier not configured')
+                                    ->body('Please enable and enter API credentials for '.ucfirst($data['courier']).' in Settings -> Integrations first.')
+                                    ->persistent()
+                                    ->send();
+
+                                return;
+                            }
+
+                            $sent = 0;
+                            $skipped = 0;
+                            $errors = [];
+
+                            foreach ($records as $order) {
+                                if (filled($order->courier_consignment_id) || in_array($order->status, ['cancelled', 'returned', 'delivered'], true)) {
+                                    $skipped++;
+                                    continue;
+                                }
+
+                                try {
+                                    $couriers->send($order, $data['courier']);
+                                    $sent++;
+                                } catch (CourierException $e) {
+                                    $errors[] = "{$order->order_number}: {$e->getMessage()}";
+                                } catch (\Throwable $e) {
+                                    $errors[] = "{$order->order_number}: {$e->getMessage()}";
+                                }
+                            }
+
+                            if ($sent > 0) {
+                                Notification::make()->success()
+                                    ->title("{$sent} order(s) sent to ".ucfirst($data['courier']))
+                                    ->body($skipped > 0 ? "{$skipped} already sent or ineligible order(s) were skipped." : null)
+                                    ->send();
+                            }
+
+                            if (count($errors) > 0) {
+                                Notification::make()->danger()
+                                    ->title(count($errors).' order(s) failed to send')
+                                    ->body(implode("\n", array_slice($errors, 0, 5)))
+                                    ->persistent()
+                                    ->send();
+                            } elseif ($sent === 0) {
+                                Notification::make()->warning()
+                                    ->title('No eligible orders sent')
+                                    ->body("{$skipped} selected order(s) were already sent or cancelled/delivered.")
+                                    ->send();
+                            }
+                        })
+                        ->deselectRecordsAfterCompletion(),
+
+                    BulkAction::make('bulkUpdateStatus')
+                        ->label('Update Status')
+                        ->icon('heroicon-o-truck')
+                        ->color('primary')
+                        ->schema([
+                            Select::make('status')
+                                ->label('New status')
+                                ->options(Order::STATUS_LABELS)
+                                ->required(),
+
+                            Textarea::make('description')
+                                ->label('Note for customers (optional)')
+                                ->rows(2),
+                        ])
+                        ->action(function (Collection $records, array $data, OrderService $orders): void {
+                            foreach ($records as $record) {
+                                $orders->updateStatus($record, $data['status'], $data['description'] ?? null);
+                            }
+
+                            Notification::make()->success()
+                                ->title($records->count().' order(s) updated to '.(Order::STATUS_LABELS[$data['status']] ?? $data['status']))
+                                ->send();
+                        })
+                        ->deselectRecordsAfterCompletion(),
+
+                    DeleteBulkAction::make(),
+                ]),
             ]);
     }
 }

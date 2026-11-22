@@ -3,12 +3,16 @@
 namespace App\Filament\Resources\Customers\Tables;
 
 use App\Support\Money;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 
 class CustomersTable
 {
@@ -87,6 +91,39 @@ class CustomersTable
                 ViewAction::make(),
                 EditAction::make(),
                 DeleteAction::make(),
+            ])
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    BulkAction::make('exportCsv')
+                        ->label('Export CSV')
+                        ->icon('heroicon-o-arrow-down-tray')
+                        ->color('info')
+                        ->action(function (Collection $records) {
+                            $filename = 'customers-'.now()->format('Ymd-His').'.csv';
+
+                            return response()->streamDownload(function () use ($records): void {
+                                $out = fopen('php://output', 'w');
+                                fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF)); // UTF-8 BOM for Bengali support in Excel
+                                fputcsv($out, ['ID', 'Name', 'Phone', 'Email', 'Address', 'City', 'Sign-in', 'Joined']);
+                                foreach ($records as $c) {
+                                    fputcsv($out, [
+                                        $c->id,
+                                        $c->name,
+                                        $c->phone,
+                                        $c->email,
+                                        $c->address,
+                                        $c->city,
+                                        $c->auth_provider ?? 'email',
+                                        $c->created_at?->format('Y-m-d H:i'),
+                                    ]);
+                                }
+                                fclose($out);
+                            }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+                        })
+                        ->deselectRecordsAfterCompletion(),
+
+                    DeleteBulkAction::make(),
+                ]),
             ]);
     }
 }
