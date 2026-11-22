@@ -1,3 +1,6 @@
+'use client';
+
+import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import AddToCartButton from "./AddToCartButton";
@@ -6,58 +9,148 @@ import { IoEyeOutline } from "react-icons/io5";
 import WishListButton from "./WishListButton";
 
 export default function ProductCard({ product }) {
-  const imageSrc = product?.thumbnail || null;
-  if (!imageSrc) return null;
+  const allImages = useMemo(() => {
+    const list = [product?.thumbnail, ...(Array.isArray(product?.images) ? product.images : [])].filter(Boolean);
+    return [...new Set(list)];
+  }, [product?.thumbnail, product?.images]);
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
+
+  useEffect(() => {
+    if (!isHovered || allImages.length <= 1) {
+      setActiveIndex(0);
+      return;
+    }
+
+    // Immediate advance to second image on hover so user sees instant slide feedback
+    setActiveIndex(1);
+
+    const timer = setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % allImages.length);
+    }, 1200);
+
+    return () => clearInterval(timer);
+  }, [isHovered, allImages.length]);
+
+  if (allImages.length === 0) return null;
+
+  const currentPrice = Number(product?.price || 0);
+  const regularPrice = Number(product?.originalPrice || 0);
+  const hasDiscount =
+    regularPrice > currentPrice || Number(product?.discountPercentage || 0) > 0;
+  const discountPct = hasDiscount
+    ? Math.round(
+        Number(product?.discountPercentage) ||
+          ((regularPrice - currentPrice) / Math.max(1, regularPrice)) * 100
+      )
+    : 0;
+  const displayRegularPrice =
+    regularPrice > currentPrice
+      ? regularPrice
+      : discountPct > 0
+      ? Math.round(currentPrice / (1 - discountPct / 100))
+      : 0;
 
   return (
-    <div className="group w-full mx-auto rounded-lg overflow-hidden font-poppins bg-[#F5F5F5] hover:shadow-xl sm:hover:-translate-y-2 transition-all duration-300 border border-transparent hover:border-gray-200 will-change-transform flex flex-col justify-between h-full">
-
+    <div
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className="group w-full mx-auto rounded-lg overflow-hidden font-poppins bg-[#F5F5F5] hover:shadow-xl sm:hover:-translate-y-1.5 transition-all duration-300 border border-transparent hover:border-gray-200 will-change-transform flex flex-col justify-between h-full"
+    >
       <Link href={`/products/${product.slug || product.id}`} className="block flex-1">
-        <div className="relative w-full h-[160px] sm:h-[210px] md:h-[250px] flex items-center justify-center p-1 sm:p-2 rounded-t-md overflow-hidden bg-white/50">
-
-          <div className="absolute top-4 right-2 flex flex-col items-center gap-2 z-10 md:translate-x-6 md:opacity-0 md:group-hover:translate-x-0 md:group-hover:opacity-100 transition-all duration-300 ease-in-out">
-            <WishListButton product={product} />
-            <span className="hidden sm:flex bg-white w-7 h-7 sm:w-8 sm:h-8 items-center justify-center rounded-full shadow-sm hover:bg-gray-100 transition-colors cursor-pointer shrink-0">
-              <IoEyeOutline className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-black" strokeWidth={1.5} />
+        <div className="relative w-full h-[165px] sm:h-[210px] md:h-[250px] flex items-center justify-center p-1 sm:p-2 rounded-t-md overflow-hidden bg-white">
+          {/* Top-Left: Discount % Badge (#5) */}
+          {hasDiscount && discountPct > 0 && (
+            <span
+              className="absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded text-[10px] sm:text-xs font-bold text-white shadow-xs select-none"
+              style={{ backgroundColor: "var(--color-badge, #DB4444)" }}
+            >
+              -{discountPct}%
             </span>
+          )}
 
+          {/* Top-Right: In Stock / Out of Stock Badge (#19) */}
+          <div className="absolute top-2.5 right-2.5 z-10 flex flex-col items-end gap-1.5">
+            {product?.stock > 0 ? (
+              <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] sm:text-[11px] font-semibold shadow-2xs">
+                In Stock
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 bg-red-50 text-red-600 border border-red-200 rounded text-[10px] sm:text-[11px] font-semibold shadow-2xs">
+                Out of Stock
+              </span>
+            )}
+
+            {/* Floating Wishlist & Quick View icons right below Stock badge */}
+            <div className="flex flex-col items-center gap-1.5 mt-0.5 md:translate-x-6 md:opacity-0 md:group-hover:translate-x-0 md:group-hover:opacity-100 transition-all duration-300 ease-in-out">
+              <WishListButton product={product} />
+              <span className="hidden sm:flex bg-white w-7 h-7 sm:w-8 sm:h-8 items-center justify-center rounded-full shadow-sm border border-gray-100 hover:bg-gray-100 transition-colors cursor-pointer shrink-0">
+                <IoEyeOutline className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-black" strokeWidth={1.5} />
+              </span>
+            </div>
           </div>
 
-          <Image
-            src={imageSrc}
-            height={250}
-            width={250}
-            alt={product.title || "image"}
-            className="object-contain w-full h-full p-1 sm:p-2 rounded-md transition-transform duration-300 group-hover:scale-105"
-          />
+          {/* Sliding Product Images on Hover (#12a) */}
+          <div className="relative w-full h-full overflow-hidden">
+            <div
+              className="flex h-full w-full transition-transform duration-500 ease-out"
+              style={{ transform: `translateX(-${activeIndex * 100}%)` }}
+            >
+              {allImages.map((imgUrl, idx) => (
+                <div key={idx} className="relative min-w-full h-full flex items-center justify-center p-2">
+                  <Image
+                    src={imgUrl}
+                    height={250}
+                    width={250}
+                    alt={`${product.title || "Product"} - ${idx + 1}`}
+                    className="object-contain w-full h-full rounded-md transition-transform duration-300 group-hover:scale-105"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Dots indicator when multiple images exist */}
+          {allImages.length > 1 && (
+            <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 bg-black/20 backdrop-blur-[1px] px-2 py-0.5 rounded-full">
+              {allImages.map((_, idx) => (
+                <span
+                  key={idx}
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    activeIndex === idx ? "w-3.5 bg-white" : "w-1.5 bg-white/60"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
         </div>
+
         <div className="pt-3 pb-2 flex flex-col space-y-1 sm:space-y-1.5 px-2.5 sm:px-3">
           <h3 className="text-xs sm:text-sm md:text-base font-medium text-black tracking-wide truncate font-poppins leading-tight">
             {product.title}
           </h3>
 
-          <div className="flex items-center space-x-2">
-            <span className="text-[#DB4444] text-sm sm:text-base font-semibold">
+          {/* Price Row: Discount Price + Regular Crossed-Out Price (#5) */}
+          <div className="flex items-center flex-wrap gap-2">
+            <span className="text-[#DB4444] text-sm sm:text-base font-bold">
               <span className="font-bold text-xs sm:text-sm font-inter text-black mr-0.5">৳</span>
-              {product.productType === "variable" ? "From " : ""}{product.price}
+              {product.productType === "variable" ? "From " : ""}
+              {currentPrice}
             </span>
-          </div>
-          <div className="flex items-center pt-0.5 sm:pt-1">
-            {product.isWholesale && product.wholesalePrice && (
-              <p className={'mb-1 text-[11px] font-semibold text-emerald-700 sm:text-xs'}>
-                Wholesale BDT {product.wholesalePrice}/unit - Min {product.wholesaleMinQuantity}
-              </p>
-            )}
-            {product?.stock > 0 ? (
-              <span className="px-2 py-0.5 bg-green-100 text-green-700 border border-green-200 rounded text-[10px] sm:text-xs font-semibold">
-                In Stock
-              </span>
-            ) : (
-              <span className="px-2 py-0.5 bg-red-100 text-red-700 border border-red-200 rounded text-[10px] sm:text-xs font-semibold">
-                Out of Stock
+            {hasDiscount && displayRegularPrice > currentPrice && (
+              <span className="text-gray-400 text-xs sm:text-sm line-through font-normal">
+                ৳{displayRegularPrice}
               </span>
             )}
           </div>
+
+          {/* Wholesale summary line (no longer collides with In Stock badge) */}
+          {product.isWholesale && product.wholesalePrice && (
+            <p className="text-[11px] font-semibold text-emerald-700 sm:text-xs truncate pt-0.5">
+              Wholesale ৳{product.wholesalePrice}/unit (Min {product.wholesaleMinQuantity})
+            </p>
+          )}
         </div>
       </Link>
 
@@ -65,7 +158,6 @@ export default function ProductCard({ product }) {
         <AddToCartButton product={product} />
         <BuyNowButton product={product} />
       </div>
-
     </div>
   );
 }

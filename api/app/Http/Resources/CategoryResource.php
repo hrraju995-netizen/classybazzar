@@ -15,11 +15,13 @@ class CategoryResource extends JsonResource
     {
         return [
             'id' => (int) $this->id,
+            'parentId' => $this->parent_id ? (int) $this->parent_id : null,
             'slug' => $this->slug,
             'name' => $this->name,
             'image' => Media::url($this->image),
             'url' => url("/api/products/category/{$this->slug}"),
             'productsCount' => $this->when(isset($this->products_count), fn () => (int) $this->products_count),
+            'children' => self::collection($this->whenLoaded('children')),
         ];
     }
 }

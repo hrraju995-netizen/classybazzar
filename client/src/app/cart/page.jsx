@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useCartStore } from '@/store/useCartStore';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -8,17 +8,77 @@ import { X } from 'lucide-react';
 import { FiTrash2 } from 'react-icons/fi';
 import Button from '@/components/Button';
 import SubBanner from '@/components/SubBanner';
-import { IoBagCheckOutline } from 'react-icons/io5';
+import { IoBagCheckOutline, IoPricetagOutline } from 'react-icons/io5';
 import { GrCart } from 'react-icons/gr';
 import { useHydrated } from '@/hooks/useHydrated';
+import { validateCart } from '@/lib/api/orders';
+import { toast } from 'react-toastify';
 
 const CartPage = () => {
   const { cart, removeFromCart, updateQuantity, shippingMethod, setShippingMethod } = useCartStore();
   const isMounted = useHydrated();
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && cart.length > 0) {
+      const saved = window.sessionStorage.getItem('classybazar_coupon_code');
+      if (saved && !appliedCoupon) {
+        setCouponInput(saved);
+        validateCart({ items: cart, shippingArea: shippingMethod, couponCode: saved })
+          .then((res) => {
+            if (res?.coupon && Number(res?.totals?.discount) > 0) {
+              setAppliedCoupon({
+                code: res.coupon.code,
+                discount: Number(res.totals.discount),
+              });
+            }
+          })
+          .catch(() => {
+            window.sessionStorage.removeItem('classybazar_coupon_code');
+          });
+      }
+    }
+  }, [cart.length]);
+
   if (!isMounted) return <div className="text-center py-10 font-sans">Loading cart...</div>;
   const subtotal = cart.reduce((total, item) => total + item.price * item.quantity, 0);
   const shippingCharge = shippingMethod === 'inside' ? 70 : 130;
-  const totalCost = subtotal + shippingCharge;
+  const couponDiscount = appliedCoupon ? Math.min(subtotal, Number(appliedCoupon.discount || 0)) : 0;
+  const totalCost = Math.max(0, subtotal + shippingCharge - couponDiscount);
+
+  const handleApplyCoupon = async (e) => {
+    e.preventDefault();
+    const code = couponInput.trim();
+    if (!code) return;
+    setCouponLoading(true);
+    try {
+      const res = await validateCart({ items: cart, shippingArea: shippingMethod, couponCode: code });
+      if (res?.coupon && Number(res?.totals?.discount) > 0) {
+        setAppliedCoupon({ code: res.coupon.code, discount: Number(res.totals.discount) });
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.setItem('classybazar_coupon_code', res.coupon.code);
+        }
+        toast.success(`Coupon "${res.coupon.code}" applied! (-৳${res.totals.discount})`);
+      } else {
+        toast.error('Invalid or inapplicable coupon code.');
+      }
+    } catch (err) {
+      toast.error(err?.errors?.coupon_code?.[0] || err?.message || 'Invalid or expired coupon code.');
+      setAppliedCoupon(null);
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem('classybazar_coupon_code');
+    }
+  };
 
   return (
     <section className="w-full bg-gray-50/30 pb-12">
@@ -153,7 +213,37 @@ const CartPage = () => {
               ))}
             </div>
             <div className="flex flex-col lg:flex-row gap-6 justify-between items-start mt-2">
-              <div className="w-full lg:w-auto order-2 lg:order-1">
+              <div className="w-full lg:w-auto order-2 lg:order-1 space-y-4">
+                <form onSubmit={handleApplyCoupon} className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 bg-white p-3.5 rounded-xl border border-gray-200 shadow-xs max-w-md">
+                  <div className="relative flex-1 min-w-[180px]">
+                    <IoPricetagOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      placeholder="Coupon Code"
+                      className="w-full pl-9 pr-3 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-lg uppercase font-medium focus:outline-none focus:bg-white focus:border-[var(--color-primary)]"
+                    />
+                  </div>
+                  {appliedCoupon ? (
+                    <button
+                      type="button"
+                      onClick={handleRemoveCoupon}
+                      className="px-4 py-2.5 rounded-lg bg-red-50 text-red-600 border border-red-200 text-sm font-semibold hover:bg-red-100 cursor-pointer"
+                    >
+                      Remove ({appliedCoupon.code})
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={couponLoading || !couponInput.trim()}
+                      className="px-5 py-2.5 rounded-lg bg-[var(--color-button)] hover:bg-black text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {couponLoading ? 'Applying...' : 'Apply Coupon'}
+                    </button>
+                  )}
+                </form>
+
                 <Button TagName={Link} href={"/products"} className="w-full sm:w-auto text-center justify-center">
                   Return To Shop
                 </Button>
@@ -164,6 +254,12 @@ const CartPage = () => {
                   <span className="text-gray-600">Subtotal:</span>
                   <span className="font-semibold">৳{subtotal.toFixed(2)}</span>
                 </div>
+                {couponDiscount > 0 && (
+                  <div className="flex justify-between border-b pb-3 mb-3 text-sm text-emerald-700">
+                    <span>Coupon ({appliedCoupon?.code}):</span>
+                    <span className="font-semibold">- ৳{couponDiscount.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="border-b pb-3 mb-4 text-sm">
                   <span className="block mb-2 font-medium text-gray-700">Shipping Location:</span>
                   <div className="space-y-2.5 pl-1">

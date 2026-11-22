@@ -189,6 +189,12 @@ class ManageSettings extends Page implements HasForms
             'payment.rocket_type' => 'Personal',
             'payment.rocket_instructions' => 'Please Send Money to our Rocket Personal number, then enter your Rocket mobile number and Transaction ID (TrxID) below.',
 
+            'payment.upay_enabled' => false,
+            'payment.upay_title' => 'Upay',
+            'payment.upay_number' => '',
+            'payment.upay_type' => 'Personal',
+            'payment.upay_instructions' => 'Please Send Money to our Upay Personal number, then enter your Upay mobile number and Transaction ID (TrxID) below.',
+
             'courier.steadfast.api_key' => '',
             'courier.steadfast.secret_key' => '',
             'courier.steadfast.base_url' => 'https://portal.packzy.com/api/v1',
@@ -1183,13 +1189,16 @@ class ManageSettings extends Page implements HasForms
                 ]),
 
             Section::make('bKash (বিকাশ)')
-                ->description('Accept manual payments via bKash personal or merchant account.')
+                ->description('Accept manual payments via bKash personal, agent or merchant account.')
                 ->icon('heroicon-o-device-phone-mobile')
                 ->columns(2)
                 ->schema([
-                    Toggle::make('payment_bkash_enabled')->label('Enable bKash')->default(false)->columnSpanFull(),
+                    Toggle::make('payment_bkash_enabled')->label('Enable bKash')->default(false)->live()->columnSpanFull(),
                     TextInput::make('payment_bkash_title')->label('Display Title')->default('bKash'),
-                    TextInput::make('payment_bkash_number')->label('bKash Account Number')->placeholder('01XXXXXXXXX'),
+                    TextInput::make('payment_bkash_number')
+                        ->label('bKash Account Number')
+                        ->placeholder('01XXXXXXXXX')
+                        ->required(fn ($get) => (bool) $get('payment_bkash_enabled')),
                     Select::make('payment_bkash_type')->label('Account Type')->options([
                         'Personal' => 'Personal (Send Money)',
                         'Merchant' => 'Merchant (Payment)',
@@ -1199,33 +1208,60 @@ class ManageSettings extends Page implements HasForms
                 ]),
 
             Section::make('Nagad (নগদ)')
-                ->description('Accept manual payments via Nagad personal or merchant account.')
+                ->description('Accept manual payments via Nagad personal, agent or merchant account.')
                 ->icon('heroicon-o-device-phone-mobile')
                 ->columns(2)
                 ->schema([
-                    Toggle::make('payment_nagad_enabled')->label('Enable Nagad')->default(false)->columnSpanFull(),
+                    Toggle::make('payment_nagad_enabled')->label('Enable Nagad')->default(false)->live()->columnSpanFull(),
                     TextInput::make('payment_nagad_title')->label('Display Title')->default('Nagad'),
-                    TextInput::make('payment_nagad_number')->label('Nagad Account Number')->placeholder('01XXXXXXXXX'),
+                    TextInput::make('payment_nagad_number')
+                        ->label('Nagad Account Number')
+                        ->placeholder('01XXXXXXXXX')
+                        ->required(fn ($get) => (bool) $get('payment_nagad_enabled')),
                     Select::make('payment_nagad_type')->label('Account Type')->options([
                         'Personal' => 'Personal (Send Money)',
                         'Merchant' => 'Merchant (Payment)',
+                        'Agent' => 'Agent (Cash In)',
                     ])->default('Personal'),
                     Textarea::make('payment_nagad_instructions')->label('Payment Instructions for Customers')->rows(2)->columnSpanFull(),
                 ]),
 
             Section::make('Rocket (রকেট)')
-                ->description('Accept manual payments via Rocket personal or merchant account.')
+                ->description('Accept manual payments via Rocket personal, agent or merchant account.')
                 ->icon('heroicon-o-device-phone-mobile')
                 ->columns(2)
                 ->schema([
-                    Toggle::make('payment_rocket_enabled')->label('Enable Rocket')->default(false)->columnSpanFull(),
+                    Toggle::make('payment_rocket_enabled')->label('Enable Rocket')->default(false)->live()->columnSpanFull(),
                     TextInput::make('payment_rocket_title')->label('Display Title')->default('Rocket'),
-                    TextInput::make('payment_rocket_number')->label('Rocket Account Number')->placeholder('01XXXXXXXXX-X'),
+                    TextInput::make('payment_rocket_number')
+                        ->label('Rocket Account Number')
+                        ->placeholder('01XXXXXXXXX-X')
+                        ->required(fn ($get) => (bool) $get('payment_rocket_enabled')),
                     Select::make('payment_rocket_type')->label('Account Type')->options([
                         'Personal' => 'Personal (Send Money)',
                         'Merchant' => 'Merchant (Payment)',
+                        'Agent' => 'Agent (Cash In)',
                     ])->default('Personal'),
                     Textarea::make('payment_rocket_instructions')->label('Payment Instructions for Customers')->rows(2)->columnSpanFull(),
+                ]),
+
+            Section::make('Upay (উপায়)')
+                ->description('Accept manual payments via Upay personal, agent or merchant account.')
+                ->icon('heroicon-o-device-phone-mobile')
+                ->columns(2)
+                ->schema([
+                    Toggle::make('payment_upay_enabled')->label('Enable Upay')->default(false)->live()->columnSpanFull(),
+                    TextInput::make('payment_upay_title')->label('Display Title')->default('Upay'),
+                    TextInput::make('payment_upay_number')
+                        ->label('Upay Account Number')
+                        ->placeholder('01XXXXXXXXX')
+                        ->required(fn ($get) => (bool) $get('payment_upay_enabled')),
+                    Select::make('payment_upay_type')->label('Account Type')->options([
+                        'Personal' => 'Personal (Send Money)',
+                        'Merchant' => 'Merchant (Payment)',
+                        'Agent' => 'Agent (Cash In)',
+                    ])->default('Personal'),
+                    Textarea::make('payment_upay_instructions')->label('Payment Instructions for Customers')->rows(2)->columnSpanFull(),
                 ]),
         ]);
     }

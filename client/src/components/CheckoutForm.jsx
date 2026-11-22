@@ -5,12 +5,12 @@ import { useCartStore } from '@/store/useCartStore';
 import Image from 'next/image';
 import { toast } from 'react-toastify';
 import { GiShoppingBag } from 'react-icons/gi';
-import { IoClose } from 'react-icons/io5';
+import { IoClose, IoPricetagOutline } from 'react-icons/io5';
 import { Spinner } from '@heroui/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { HiPlus, HiMinus } from 'react-icons/hi2';
 import { useHydrated } from '@/hooks/useHydrated';
-import { placeOrder } from '@/lib/api/orders';
+import { placeOrder, validateCart } from '@/lib/api/orders';
 import { getStoredUser, isAuthenticated, me, updateProfile } from '@/lib/api/auth';
 import { getSettingsSafe } from '@/lib/api/misc';
 
@@ -26,10 +26,16 @@ const CheckoutForm = ({ settings: initialSettings }) => {
     fullName: '',
     streetAddress: '',
     phoneNumber: '',
+    note: '',
     saveInfo: true,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [settings, setSettings] = useState(initialSettings || null);
+
+  // Coupon state (#8)
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null); // { code, discount, type, value }
+  const [couponLoading, setCouponLoading] = useState(false);
 
   useEffect(() => {
     if (!settings) {
@@ -37,11 +43,40 @@ const CheckoutForm = ({ settings: initialSettings }) => {
     }
   }, [settings]);
 
+  // Restore coupon if user applied it on the Cart page
+  useEffect(() => {
+    if (typeof window !== 'undefined' && cart.length > 0) {
+      const savedCode = window.sessionStorage.getItem('classybazar_coupon_code');
+      if (savedCode && !appliedCoupon) {
+        setCouponInput(savedCode);
+        validateCart({
+          items: cart,
+          shippingArea: shippingMethod,
+          couponCode: savedCode,
+        })
+          .then((res) => {
+            if (res?.coupon && Number(res?.totals?.discount) > 0) {
+              setAppliedCoupon({
+                code: res.coupon.code,
+                discount: Number(res.totals.discount),
+                type: res.coupon.type,
+                value: res.coupon.value,
+              });
+            }
+          })
+          .catch(() => {
+            window.sessionStorage.removeItem('classybazar_coupon_code');
+          });
+      }
+    }
+  }, [cart.length]);
+
   const paymentMethods = settings?.paymentMethods || {
     cod: { enabled: true, title: 'Cash on Delivery', instructions: 'Pay with cash upon delivery.' },
     bkash: { enabled: false, title: 'bKash', number: '', type: 'Personal', instructions: '' },
     nagad: { enabled: false, title: 'Nagad', number: '', type: 'Personal', instructions: '' },
     rocket: { enabled: false, title: 'Rocket', number: '', type: 'Personal', instructions: '' },
+    upay: { enabled: false, title: 'Upay', number: '', type: 'Personal', instructions: '' },
   };
 
   const enabledPaymentKeys = Object.keys(paymentMethods).filter((k) => paymentMethods[k]?.enabled !== false);
@@ -89,7 +124,8 @@ const CheckoutForm = ({ settings: initialSettings }) => {
   const shippingFreeAbove = Number(settings?.shipping?.freeAbove) || 0;
   const isFreeShipping = shippingFreeAbove > 0 && subtotal >= shippingFreeAbove;
   const shippingCharge = isFreeShipping ? 0 : (shippingMethod === 'inside' ? shippingInside : shippingOutside);
-  const totalCost = subtotal + shippingCharge;
+  const couponDiscount = appliedCoupon ? Math.min(subtotal, Number(appliedCoupon.discount || 0)) : 0;
+  const totalCost = Math.max(0, subtotal + shippingCharge - couponDiscount);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -116,6 +152,60 @@ const CheckoutForm = ({ settings: initialSettings }) => {
     }
   };
 
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim();
+    if (!code) {
+      toast.info('Please enter a coupon code.');
+      return;
+    }
+    if (cart.length === 0) {
+      toast.error('Your cart is empty.');
+      return;
+    }
+
+    setCouponLoading(true);
+    try {
+      const res = await validateCart({
+        items: cart,
+        shippingArea: shippingMethod,
+        couponCode: code,
+      });
+
+      if (res?.coupon && Number(res?.totals?.discount) > 0) {
+        setAppliedCoupon({
+          code: res.coupon.code,
+          discount: Number(res.totals.discount),
+          type: res.coupon.type,
+          value: res.coupon.value,
+        });
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.setItem('classybazar_coupon_code', res.coupon.code);
+        }
+        toast.success(`Coupon "${res.coupon.code}" applied! You saved BDT ${res.totals.discount}`);
+      } else {
+        toast.error('This coupon is invalid or does not apply to your cart.');
+      }
+    } catch (err) {
+      const msg =
+        err?.errors?.coupon_code?.[0] ||
+        err?.message ||
+        'Invalid or expired coupon code.';
+      toast.error(msg);
+      setAppliedCoupon(null);
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem('classybazar_coupon_code');
+    }
+    toast.info('Coupon removed.');
+  };
+
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
     if (cart.length === 0) {
@@ -129,7 +219,7 @@ const CheckoutForm = ({ settings: initialSettings }) => {
 
     if (paymentMethod !== 'cod') {
       if (!paymentNumber.trim() || !transactionId.trim()) {
-        toast.error('Please enter your mobile banking number and Transaction ID (TrxID).');
+        toast.error('Please enter your sender mobile number and Transaction ID (TrxID).');
         return;
       }
     }
@@ -146,6 +236,8 @@ const CheckoutForm = ({ settings: initialSettings }) => {
         paymentMethod,
         paymentNumber: paymentMethod !== 'cod' ? paymentNumber.trim() : null,
         transactionId: paymentMethod !== 'cod' ? transactionId.trim() : null,
+        couponCode: appliedCoupon?.code || null,
+        note: formData.note.trim() || null,
         items: cart,
       });
       const orderNumber = result.order?.orderNumber || result.order?.id;
@@ -158,11 +250,14 @@ const CheckoutForm = ({ settings: initialSettings }) => {
         }).catch(() => {});
       }
 
-      if (typeof window !== 'undefined' && result.order) {
-        try {
-          window.sessionStorage.setItem('classybazar_last_order', JSON.stringify(result.order));
-        } catch {
-          // Ignore storage quota errors
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.removeItem('classybazar_coupon_code');
+        if (result.order) {
+          try {
+            window.sessionStorage.setItem('classybazar_last_order', JSON.stringify(result.order));
+          } catch {
+            // Ignore storage quota errors
+          }
         }
       }
 
@@ -178,27 +273,43 @@ const CheckoutForm = ({ settings: initialSettings }) => {
   };
 
   return (
-    <form onSubmit={handlePlaceOrder} className="flex flex-col lg:grid lg:grid-cols-[1fr_450px] gap-8 lg:gap-16 items-start">
+    <form onSubmit={handlePlaceOrder} className="flex flex-col lg:grid lg:grid-cols-[1fr_460px] gap-8 lg:gap-16 items-start">
       <div className="space-y-6 w-full">
         <div>
-          <label className="block text-gray-400 text-sm mb-2">Your Full Name<span className="text-[#DB4444]">*</span></label>
-          <input type="text" name="fullName" value={formData.fullName} onChange={handleInputChange} className="w-full bg-[#F5F5F5] rounded p-3 focus:outline-none" required />
+          <label className="block text-gray-500 text-sm mb-2">Your Full Name<span className="text-[#DB4444]">*</span></label>
+          <input type="text" name="fullName" value={formData.fullName} onChange={handleInputChange} className="w-full bg-[#F5F5F5] rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-orange-200 border border-transparent focus:border-[var(--color-primary)]" required />
         </div>
         <div>
-          <label className="block text-gray-400 text-sm mb-2">Your Full Address<span className="text-[#DB4444]">*</span></label>
-          <input type="text" name="streetAddress" value={formData.streetAddress} onChange={handleInputChange} className="w-full bg-[#F5F5F5] rounded p-3 focus:outline-none" required />
+          <label className="block text-gray-500 text-sm mb-2">Your Full Address<span className="text-[#DB4444]">*</span></label>
+          <input type="text" name="streetAddress" value={formData.streetAddress} onChange={handleInputChange} className="w-full bg-[#F5F5F5] rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-orange-200 border border-transparent focus:border-[var(--color-primary)]" required />
         </div>
         <div>
-          <label className="block text-gray-400 text-sm mb-2">Your Phone Number<span className="text-[#DB4444]">*</span></label>
-          <input type="tel" name="phoneNumber" value={formData.phoneNumber} onChange={handleInputChange} placeholder="01XXXXXXXXX" autoComplete="tel" className="w-full bg-[#F5F5F5] rounded p-3 focus:outline-none" required />
+          <label className="block text-gray-500 text-sm mb-2">Your Phone Number<span className="text-[#DB4444]">*</span></label>
+          <input type="tel" name="phoneNumber" value={formData.phoneNumber} onChange={handleInputChange} placeholder="01XXXXXXXXX" autoComplete="tel" className="w-full bg-[#F5F5F5] rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-orange-200 border border-transparent focus:border-[var(--color-primary)]" required />
         </div>
+
+        {/* Order Note Box below Phone Number (#7) */}
+        <div>
+          <label className="block text-gray-500 text-sm mb-2">
+            Order Note (Optional) / অর্ডার নোট
+          </label>
+          <textarea
+            name="note"
+            value={formData.note}
+            onChange={handleInputChange}
+            rows={3}
+            placeholder="Notes about your order, e.g. special delivery instructions, preferred time, landmark..."
+            className="w-full bg-[#F5F5F5] rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-orange-200 border border-transparent focus:border-[var(--color-primary)] resize-y"
+          />
+        </div>
+
         <label className="flex items-center space-x-3 cursor-pointer select-none">
           <input type="checkbox" name="saveInfo" checked={formData.saveInfo} onChange={handleInputChange} className="w-5 h-5 accent-[#DB4444]" />
           <span className="text-sm font-medium">Save this information for faster check-out</span>
         </label>
       </div>
 
-      <div className="space-y-6 w-full">
+      <div className="space-y-5 w-full">
         <div className="max-h-[300px] overflow-y-auto pr-2 pl-2 pt-2 space-y-4">
           {cart.length === 0 ? (
             <p className="text-sm text-gray-500 py-4">Your cart is empty.</p>
@@ -261,22 +372,70 @@ const CheckoutForm = ({ settings: initialSettings }) => {
           )}
         </div>
 
+        {/* Coupon Code Section (#8) */}
+        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs space-y-2.5">
+          <p className="text-sm font-semibold text-gray-700 flex items-center gap-1.5">
+            <IoPricetagOutline className="text-[var(--color-primary,#eb6e1b)]" />
+            <span>Have a Coupon Code? / কুপন কোড</span>
+          </p>
+          {appliedCoupon ? (
+            <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-2.5 text-xs sm:text-sm">
+              <div>
+                <span className="font-bold text-emerald-800 uppercase">{appliedCoupon.code}</span>
+                <span className="text-emerald-700 ml-2">(-BDT {couponDiscount.toFixed(2)})</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleRemoveCoupon}
+                className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
+              >
+                Remove
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                placeholder="Enter coupon code"
+                className="flex-1 bg-[#F5F5F5] border border-gray-200 rounded-lg px-3.5 py-2.5 text-sm uppercase font-medium focus:outline-none focus:bg-white focus:border-[var(--color-primary)]"
+              />
+              <button
+                type="button"
+                onClick={handleApplyCoupon}
+                disabled={couponLoading || !couponInput.trim()}
+                className="px-4 py-2.5 rounded-lg bg-gray-900 hover:bg-[var(--color-button)] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {couponLoading ? 'Checking...' : 'Apply'}
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* Shipping Area */}
         <div className="space-y-3 bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
-          <p className="text-sm font-semibold text-gray-700">Select Shipping Area:</p>
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-semibold text-gray-700">Select Shipping Area:</p>
+            {shippingFreeAbove > 0 && (
+              <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                {isFreeShipping ? '✓ Free Delivery Unlocked!' : `Free delivery above BDT ${shippingFreeAbove}`}
+              </span>
+            )}
+          </div>
           <div className="flex flex-col gap-2">
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <input type="radio" name="shipping" checked={shippingMethod === 'inside'} onChange={() => setShippingMethod('inside')} className="accent-[#DB4444]" />
-              <span>Inside Dhaka (BDT {shippingInside})</span>
+              <span>Inside Dhaka ({isFreeShipping ? 'FREE' : `BDT ${shippingInside}`})</span>
             </label>
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <input type="radio" name="shipping" checked={shippingMethod === 'outside'} onChange={() => setShippingMethod('outside')} className="accent-[#DB4444]" />
-              <span>Outside Dhaka (BDT {shippingOutside})</span>
+              <span>Outside Dhaka ({isFreeShipping ? 'FREE' : `BDT ${shippingOutside}`})</span>
             </label>
           </div>
         </div>
 
-        {/* Payment Methods */}
+        {/* Payment Methods (#9) */}
         <div className="space-y-3 bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
           <p className="text-sm font-semibold text-gray-700">Payment Method / পেমেন্ট মাধ্যম:</p>
           <div className="flex flex-col gap-2.5">
@@ -331,21 +490,26 @@ const CheckoutForm = ({ settings: initialSettings }) => {
                           Rocket {method?.type ? `(${method.type})` : ''}
                         </span>
                       )}
+                      {key === 'upay' && (
+                        <span className="text-xs font-bold px-2.5 py-0.5 rounded bg-[#0055A5] text-white tracking-wide">
+                          Upay {method?.type ? `(${method.type})` : ''}
+                        </span>
+                      )}
                     </label>
 
                     {/* Mobile banking details if selected */}
                     {isSelected && key !== 'cod' && (
                       <div className="px-4 pb-4 pt-2 border-t border-gray-100 space-y-3 bg-gray-50/70 rounded-b-lg">
-                        {method?.number && (
-                          <div className="flex items-center justify-between bg-white p-2.5 rounded border border-gray-200 text-xs">
-                            <div>
-                              <span className="text-gray-500 block">
-                                {method.title} ({method.type || 'Personal'}) Account Number:
-                              </span>
-                              <span className="text-sm font-bold text-gray-900 tracking-wider">
-                                {method.number}
-                              </span>
-                            </div>
+                        <div className="flex items-center justify-between bg-white p-2.5 rounded border border-gray-200 text-xs">
+                          <div>
+                            <span className="text-gray-500 block">
+                              {method?.title || key.toUpperCase()} ({method?.type || 'Personal'}) Number — Send <strong className="text-gray-900">BDT {totalCost.toFixed(2)}</strong>:
+                            </span>
+                            <span className="text-sm font-bold text-gray-900 tracking-wider">
+                              {method?.number || 'Contact support for number'}
+                            </span>
+                          </div>
+                          {method?.number && (
                             <button
                               type="button"
                               onClick={() => handleCopy(method.number, key)}
@@ -353,8 +517,8 @@ const CheckoutForm = ({ settings: initialSettings }) => {
                             >
                               {copiedKey === key ? 'Copied! ✓' : 'Copy'}
                             </button>
-                          </div>
-                        )}
+                          )}
+                        </div>
 
                         {method?.instructions && (
                           <p className="text-xs text-gray-600 leading-relaxed bg-amber-50/80 border border-amber-200 p-2.5 rounded">
@@ -411,9 +575,15 @@ const CheckoutForm = ({ settings: initialSettings }) => {
             <span className="text-gray-600">Subtotal:</span>
             <span className="font-medium">BDT {subtotal.toFixed(2)}</span>
           </div>
+          {couponDiscount > 0 && (
+            <div className="flex justify-between border-t pt-3 text-emerald-700">
+              <span>Coupon Discount ({appliedCoupon?.code}):</span>
+              <span className="font-semibold">- BDT {couponDiscount.toFixed(2)}</span>
+            </div>
+          )}
           <div className="flex justify-between border-t pt-3">
             <span className="text-gray-600">Shipping:</span>
-            <span className="font-medium">BDT {shippingCharge}</span>
+            <span className="font-medium">{shippingCharge === 0 ? 'FREE' : `BDT ${shippingCharge}`}</span>
           </div>
         </div>
         <div className="flex justify-between font-bold text-base">

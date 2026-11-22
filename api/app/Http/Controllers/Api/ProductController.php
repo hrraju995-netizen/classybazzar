@@ -40,7 +40,11 @@ class ProductController extends Controller
 
         if (! empty($validated['category']) && $validated['category'] !== 'all') {
             $slug = $validated['category'];
-            $query->whereHas('category', fn ($q) => $q->where('slug', $slug));
+            $query->whereHas('category', function ($q) use ($slug) {
+                $q->where('slug', $slug)
+                    ->orWhereHas('parent', fn ($p) => $p->where('slug', $slug))
+                    ->orWhereHas('parent.parent', fn ($p2) => $p2->where('slug', $slug));
+            });
         }
 
         $query->search($validated['q'] ?? null);

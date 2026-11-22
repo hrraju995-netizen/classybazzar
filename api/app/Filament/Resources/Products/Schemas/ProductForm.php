@@ -91,32 +91,77 @@ class ProductForm
                                 ]),
 
                             Section::make('Pricing & stock')
-                                ->description('Prices are entered in taka. Discount is applied automatically.')
+                                ->description('Enter Regular Price and optional Discount Price in Taka. Discount % is calculated automatically.')
                                 ->icon('heroicon-o-banknotes')
-                                ->columns(3)
+                                ->columns(4)
                                 ->visible(fn ($get) => $get('product_type') !== 'variable')
                                 ->schema([
-                                    // Prices are stored as integer poisha to keep the maths
-                                    // exact. The admin types taka, so convert on the way in
-                                    // and back out again when the form loads.
                                     TextInput::make('price')
-                                        ->label('Price')
-                                        ->prefix('à§³')
+                                        ->label('Regular Price')
+                                        ->prefix('৳')
                                         ->placeholder('0.00')
                                         ->numeric()
                                         ->minValue(0)
                                         ->default(0)
+                                        ->live(onBlur: true)
                                         ->required(fn ($get) => $get('product_type') !== 'variable')
                                         ->formatStateUsing(fn ($state) => $state === null ? null : Money::toTaka((int) $state))
+                                        ->afterStateUpdated(function ($state, $get, $set): void {
+                                            $reg = (float) ($state ?? 0);
+                                            $discPrice = $get('discount_price');
+                                            if ($reg > 0 && filled($discPrice) && (float) $discPrice > 0 && (float) $discPrice < $reg) {
+                                                $pct = round((($reg - (float) $discPrice) / $reg) * 100, 2);
+                                                $set('discount_percentage', max(0, min(99, $pct)));
+                                            }
+                                        })
                                         ->dehydrateStateUsing(fn ($state) => blank($state) ? null : Money::toPoisha($state)),
 
+                                    TextInput::make('discount_price')
+                                        ->label('Discount Price')
+                                        ->prefix('৳')
+                                        ->placeholder('Optional sale price')
+                                        ->numeric()
+                                        ->minValue(0)
+                                        ->live(onBlur: true)
+                                        ->dehydrated(false)
+                                        ->afterStateHydrated(function (TextInput $component, $get, $record): void {
+                                            if (! $record) {
+                                                return;
+                                            }
+                                            $reg = Money::toTaka((int) ($record->price ?? 0));
+                                            $pct = (float) ($record->discount_percentage ?? 0);
+                                            if ($reg > 0 && $pct > 0) {
+                                                $component->state(round($reg * (1 - $pct / 100), 2));
+                                            }
+                                        })
+                                        ->afterStateUpdated(function ($state, $get, $set): void {
+                                            $reg = (float) ($get('price') ?? 0);
+                                            $disc = (float) ($state ?? 0);
+                                            if ($reg > 0 && filled($state) && $disc > 0 && $disc < $reg) {
+                                                $pct = round((($reg - $disc) / $reg) * 100, 2);
+                                                $set('discount_percentage', max(0, min(99, $pct)));
+                                            } elseif (blank($state) || $disc <= 0 || $disc >= $reg) {
+                                                $set('discount_percentage', 0);
+                                            }
+                                        }),
+
                                     TextInput::make('discount_percentage')
-                                        ->label('Discount')
+                                        ->label('Discount % (Auto)')
                                         ->suffix('%')
                                         ->numeric()
                                         ->minValue(0)
                                         ->maxValue(99)
-                                        ->default(0),
+                                        ->default(0)
+                                        ->live(onBlur: true)
+                                        ->afterStateUpdated(function ($state, $get, $set): void {
+                                            $reg = (float) ($get('price') ?? 0);
+                                            $pct = (float) ($state ?? 0);
+                                            if ($reg > 0 && $pct > 0 && $pct < 100) {
+                                                $set('discount_price', round($reg * (1 - $pct / 100), 2));
+                                            } elseif ($pct <= 0) {
+                                                $set('discount_price', null);
+                                            }
+                                        }),
 
                                     TextInput::make('stock')
                                         ->label('Stock quantity')
@@ -232,18 +277,52 @@ class ProductForm
                                                 ->columnSpanFull(),
 
                                             TextInput::make('price')
-                                                ->label('Price')
-                                                ->prefix('à§³')
+                                                ->label('Regular Price')
+                                                ->prefix('৳')
                                                 ->numeric()
                                                 ->minValue(0)
                                                 ->required()
+                                                ->live(onBlur: true)
                                                 ->formatStateUsing(fn ($state) => $state === null ? null : Money::toTaka((int) $state))
+                                                ->afterStateUpdated(function ($state, $get, $set): void {
+                                                    $reg = (float) ($state ?? 0);
+                                                    $disc = $get('variant_discount_price');
+                                                    if ($reg > 0 && filled($disc) && (float) $disc > 0 && (float) $disc < $reg) {
+                                                        $set('discount_percentage', max(0, min(99, round((($reg - (float) $disc) / $reg) * 100, 2))));
+                                                    }
+                                                })
                                                 ->dehydrateStateUsing(fn ($state) => blank($state) ? null : Money::toPoisha($state))
+                                                ->columnSpan(2),
+
+                                            TextInput::make('variant_discount_price')
+                                                ->label('Discount Price')
+                                                ->prefix('৳')
+                                                ->placeholder('Optional')
+                                                ->numeric()
+                                                ->minValue(0)
+                                                ->live(onBlur: true)
+                                                ->dehydrated(false)
+                                                ->afterStateHydrated(function (TextInput $component, $get): void {
+                                                    $reg = (float) ($get('price') ?? 0);
+                                                    $pct = (float) ($get('discount_percentage') ?? 0);
+                                                    if ($reg > 0 && $pct > 0) {
+                                                        $component->state(round($reg * (1 - $pct / 100), 2));
+                                                    }
+                                                })
+                                                ->afterStateUpdated(function ($state, $get, $set): void {
+                                                    $reg = (float) ($get('price') ?? 0);
+                                                    $disc = (float) ($state ?? 0);
+                                                    if ($reg > 0 && filled($state) && $disc > 0 && $disc < $reg) {
+                                                        $set('discount_percentage', max(0, min(99, round((($reg - $disc) / $reg) * 100, 2))));
+                                                    } elseif (blank($state) || $disc <= 0 || $disc >= $reg) {
+                                                        $set('discount_percentage', 0);
+                                                    }
+                                                })
                                                 ->columnSpan(2),
 
                                             TextInput::make('wholesale_price')
                                                 ->label('Wholesale price')
-                                                ->prefix('à§³')
+                                                ->prefix('৳')
                                                 ->numeric()
                                                 ->minValue(0.01)
                                                 ->required(fn ($get) => (bool) $get('../../is_wholesale'))
@@ -253,12 +332,22 @@ class ProductForm
                                                 ->columnSpan(2),
 
                                             TextInput::make('discount_percentage')
-                                                ->label('Discount')
+                                                ->label('Discount %')
                                                 ->suffix('%')
                                                 ->numeric()
                                                 ->minValue(0)
                                                 ->maxValue(99)
                                                 ->default(0)
+                                                ->live(onBlur: true)
+                                                ->afterStateUpdated(function ($state, $get, $set): void {
+                                                    $reg = (float) ($get('price') ?? 0);
+                                                    $pct = (float) ($state ?? 0);
+                                                    if ($reg > 0 && $pct > 0 && $pct < 100) {
+                                                        $set('variant_discount_price', round($reg * (1 - $pct / 100), 2));
+                                                    } elseif ($pct <= 0) {
+                                                        $set('variant_discount_price', null);
+                                                    }
+                                                })
                                                 ->columnSpan(1),
 
                                             TextInput::make('stock')
@@ -357,7 +446,7 @@ class ProductForm
 
                                     TextInput::make('wholesale_price')
                                         ->label('Wholesale unit price')
-                                        ->prefix('à§³')
+                                        ->prefix('৳')
                                         ->numeric()
                                         ->minValue(0.01)
                                         ->required(fn ($get) => (bool) $get('is_wholesale') && $get('product_type') !== 'variable')

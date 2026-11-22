@@ -47,6 +47,7 @@ const MenuBar = ({ settings }) => {
   const { isDrawerOpen, closeDrawer, toggleDrawer } = useDrawerStore();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [categories, setCategories] = useState(fallbackCategories);
+  const [expandedCats, setExpandedCats] = useState({});
   const [user, setUser] = useState(null);
   const isMounted = useHydrated();
 
@@ -190,27 +191,65 @@ const MenuBar = ({ settings }) => {
 
           {/* Categories Rounded Card (Matches Image 1 & 5) */}
           <div className='bg-white rounded-2xl shadow-xs border border-gray-100 overflow-hidden divide-y divide-gray-50 shrink-0'>
-            {categories.map((cat, index) => (
-              <Link
-                key={cat.slug || index}
-                href={`/products?category=${cat.slug}`}
-                onClick={closeDrawer}
-                className='flex items-center justify-between px-4 py-3 hover:bg-orange-50/40 transition-colors group'
-              >
-                <div className='flex items-center gap-3.5 min-w-0'>
-                  <span className='text-gray-400 group-hover:text-[var(--color-primary,#eb6e1b)] transition-colors shrink-0'>
-                    {getCategoryIcon(cat.name, cat.slug)}
-                  </span>
-                  <span className='text-sm font-medium text-gray-700 group-hover:text-gray-900 truncate'>
-                    {cat.name}
-                  </span>
+            {categories.map((cat, index) => {
+              const hasChildren = Array.isArray(cat.children) && cat.children.length > 0;
+              const isExpanded = Boolean(expandedCats[cat.slug || index]);
+
+              return (
+                <div key={cat.slug || index} className='flex flex-col'>
+                  <div className='flex items-center justify-between px-4 py-3 hover:bg-orange-50/40 transition-colors group'>
+                    <Link
+                      href={`/products?category=${cat.slug}`}
+                      onClick={closeDrawer}
+                      className='flex items-center gap-3.5 min-w-0 flex-1'
+                    >
+                      <span className='text-gray-400 group-hover:text-[var(--color-primary,#eb6e1b)] transition-colors shrink-0'>
+                        {getCategoryIcon(cat.name, cat.slug)}
+                      </span>
+                      <span className='text-sm font-medium text-gray-700 group-hover:text-gray-900 truncate'>
+                        {cat.name}
+                      </span>
+                    </Link>
+
+                    {/* Right arrow ONLY if category has subcategories (#12b) */}
+                    {hasChildren && (
+                      <button
+                        type='button'
+                        onClick={() =>
+                          setExpandedCats((prev) => ({
+                            ...prev,
+                            [cat.slug || index]: !prev[cat.slug || index],
+                          }))
+                        }
+                        className='p-1 -mr-1 text-gray-400 hover:text-[var(--color-primary,#eb6e1b)] cursor-pointer shrink-0'
+                        aria-label={`Toggle ${cat.name} subcategories`}
+                      >
+                        <FiChevronRight
+                          size={16}
+                          className={`transition-transform duration-200 ${isExpanded ? 'rotate-90 text-[var(--color-primary,#eb6e1b)]' : ''}`}
+                        />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Mobile Subcategories accordion */}
+                  {hasChildren && isExpanded && (
+                    <div className='bg-gray-50/70 pl-11 pr-4 py-1.5 divide-y divide-gray-100/70 border-t border-gray-50'>
+                      {cat.children.map((sub, subIdx) => (
+                        <Link
+                          key={sub.slug || subIdx}
+                          href={`/products?category=${sub.slug}`}
+                          onClick={closeDrawer}
+                          className='flex items-center justify-between py-2 text-xs font-medium text-gray-600 hover:text-[var(--color-primary,#eb6e1b)]'
+                        >
+                          <span className='truncate'>{sub.name}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <FiChevronRight
-                  size={15}
-                  className='text-gray-300 group-hover:text-[var(--color-primary,#eb6e1b)] group-hover:translate-x-0.5 transition-all shrink-0'
-                />
-              </Link>
-            ))}
+              );
+            })}
           </div>
 
           {/* Quick Links Section (Matches Image 1 & 5) */}

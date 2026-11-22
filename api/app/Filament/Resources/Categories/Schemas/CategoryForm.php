@@ -2,7 +2,10 @@
 
 namespace App\Filament\Resources\Categories\Schemas;
 
+use App\Models\Category;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -10,6 +13,8 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 class CategoryForm
 {
@@ -22,30 +27,90 @@ class CategoryForm
                     ->schema([
                         Group::make([
                             Section::make('Category details')
-                                ->description('Basic information and URL slug for this product category.')
+                                ->description('Basic information, parent category (for subcategories), and URL slug.')
                                 ->icon('heroicon-o-squares-2x2')
                                 ->columns(2)
                                 ->schema([
                                     TextInput::make('name')
                                         ->label('Category name')
-                                        ->placeholder('e.g. Electronics & Gadgets')
+                                        ->placeholder('e.g. Home & Living')
                                         ->prefixIcon('heroicon-o-tag')
                                         ->required()
-                                        ->maxLength(160),
+                                        ->maxLength(160)
+                                        ->live(onBlur: true)
+                                        ->afterStateUpdated(function ($state, $get, $set): void {
+                                            if (blank($get('slug')) && filled($state)) {
+                                                $set('slug', Str::slug((string) $state));
+                                            }
+                                        }),
 
                                     TextInput::make('slug')
                                         ->label('URL Slug')
-                                        ->placeholder('e.g. electronics-gadgets')
+                                        ->placeholder('Auto-generated if left blank')
                                         ->prefixIcon('heroicon-o-link')
-                                        ->required()
                                         ->maxLength(180)
                                         ->unique(ignoreRecord: true),
+
+                                    Select::make('parent_id')
+                                        ->label('Parent Category (optional — leave blank for Main Category)')
+                                        ->relationship(
+                                            name: 'parent',
+                                            titleAttribute: 'name',
+                                            modifyQueryUsing: fn (Builder $query, ?Category $record) => $query
+                                                ->when($record?->exists, fn (Builder $q) => $q->whereKeyNot($record->id))
+                                                ->orderBy('sort_order')
+                                                ->orderBy('name'),
+                                        )
+                                        ->searchable()
+                                        ->preload()
+                                        ->native(false)
+                                        ->placeholder('None (Top-level Parent Category)')
+                                        ->helperText('Select a parent category to make this a subcategory / nested category.')
+                                        ->columnSpanFull(),
 
                                     Textarea::make('description')
                                         ->label('Description')
                                         ->placeholder('Short summary shown on category pages...')
-                                        ->rows(4)
+                                        ->rows(3)
                                         ->columnSpanFull(),
+                                ]),
+
+                            Section::make('Subcategories (Nested Categories)')
+                                ->description('Quickly add, edit, reorder, or remove subcategories directly inside this category.')
+                                ->icon('heroicon-o-list-bullet')
+                                ->schema([
+                                    Repeater::make('children')
+                                        ->relationship('children')
+                                        ->hiddenLabel()
+                                        ->defaultItems(0)
+                                        ->reorderable()
+                                        ->orderColumn('sort_order')
+                                        ->collapsible()
+                                        ->addActionLabel('Add Subcategory')
+                                        ->itemLabel(fn (array $state): string => (string) ($state['name'] ?? 'New Subcategory'))
+                                        ->columns(3)
+                                        ->schema([
+                                            TextInput::make('name')
+                                                ->label('Subcategory Name')
+                                                ->placeholder('e.g. Kitchen & Dining')
+                                                ->required()
+                                                ->maxLength(160)
+                                                ->live(onBlur: true)
+                                                ->afterStateUpdated(function ($state, $get, $set): void {
+                                                    if (blank($get('slug')) && filled($state)) {
+                                                        $set('slug', Str::slug((string) $state));
+                                                    }
+                                                }),
+
+                                            TextInput::make('slug')
+                                                ->label('URL Slug')
+                                                ->placeholder('auto-generated')
+                                                ->maxLength(180),
+
+                                            Toggle::make('is_active')
+                                                ->label('Active')
+                                                ->default(true),
+                                        ]),
                                 ]),
                         ])->columnSpan(['xl' => 2]),
 

@@ -24,11 +24,9 @@ const normalizeAttributes = (attributes = {}) => Object.entries(attributes).redu
 }, {});
 
 const ProductDetailsSection = ({ product }) => {
-  const initialQuantity = hasWholesaleOffer(product)
-    ? Math.min(getWholesaleMinQuantity(product), Math.max(1, Number(product?.stock) || 1))
-    : 1;
   const [selectedImage, setSelectedImage] = useState(0);
-  const [quantity, setQuantity] = useState(initialQuantity);
+  const [quantity, setQuantity] = useState(1);
+  const [wholesaleSelected, setWholesaleSelected] = useState(false);
   const isMounted = useHydrated();
   const [isOpenPopup, setIsOpenPopup] = useState(false);
   const [selectedOptions, setSelectedOptions] = useState({});
@@ -95,6 +93,10 @@ const ProductDetailsSection = ({ product }) => {
 
   const availableStock = selectedVariant?.stock ?? product?.stock ?? 0;
   const retailDisplayPrice = selectedVariant?.price ?? product?.price;
+  const originalDisplayPrice = selectedVariant?.originalPrice ?? product?.originalPrice;
+  const discountPct = Math.round(
+    Number(selectedVariant?.discountPercentage ?? product?.discountPercentage ?? 0)
+  );
   const cartProduct = selectedVariant ? {
     ...product,
     price: selectedVariant.price,
@@ -113,10 +115,21 @@ const ProductDetailsSection = ({ product }) => {
   const wholesaleMinQuantity = getWholesaleMinQuantity(cartProduct);
   const wholesaleActive = isWholesaleCartItem(cartProduct, quantity);
   const displayPrice = wholesaleActive ? getCartUnitPrice(cartProduct, quantity) : retailDisplayPrice;
-  const minimumSelectableQuantity = wholesaleOffer ? wholesaleMinQuantity : 1;
+  const minimumSelectableQuantity = 1;
   const regularTotal = Number(retailDisplayPrice || 0) * quantity;
   const totalPrice = Number(displayPrice || 0) * quantity;
   const totalSavings = wholesaleActive ? Math.max(0, regularTotal - totalPrice) : 0;
+
+  const handleToggleWholesale = () => {
+    if (!wholesaleOffer) return;
+    if (!wholesaleSelected && !wholesaleActive) {
+      setWholesaleSelected(true);
+      setQuantity(Math.min(wholesaleMinQuantity, Math.max(1, Number(availableStock) || wholesaleMinQuantity)));
+    } else {
+      setWholesaleSelected(false);
+      setQuantity(1);
+    }
+  };
 
   const selectOption = (name, value) => {
     setSelectedImage(0);
@@ -140,16 +153,11 @@ const ProductDetailsSection = ({ product }) => {
       : null;
 
     if (nextVariant) {
-      const nextCartProduct = {
-        ...product,
-        wholesalePrice: nextVariant.wholesalePrice,
-      };
-      const nextMinimum = hasWholesaleOffer(nextCartProduct)
-        ? getWholesaleMinQuantity(nextCartProduct)
-        : 1;
-      setQuantity(Math.min(nextMinimum, nextVariant.stock));
+      setQuantity(1);
+      setWholesaleSelected(false);
     } else {
       setQuantity(1);
+      setWholesaleSelected(false);
     }
 
     setSelectedOptions(nextOptions);
@@ -265,44 +273,101 @@ const ProductDetailsSection = ({ product }) => {
             </span>
           </div>
 
-          <div className="text-2xl font-bold flex items-center gap-1">
-            {isVariable && !selectedVariant && <span className="mr-1 text-sm font-medium text-gray-500">From</span>}
-            <FaBangladeshiTakaSign />{displayPrice}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-2xl font-bold flex items-center gap-1 text-[#DB4444]">
+              {isVariable && !selectedVariant && <span className="mr-1 text-sm font-medium text-gray-500">From</span>}
+              <FaBangladeshiTakaSign className="text-black text-xl" />{displayPrice}
+              {wholesaleActive && (
+                <span className="ml-1.5 text-xs font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                  Wholesale Price
+                </span>
+              )}
+            </div>
+
+            {!wholesaleActive && Number(originalDisplayPrice) > Number(retailDisplayPrice) && (
+              <div className="flex items-center gap-2">
+                <span className="text-base text-gray-400 line-through font-normal">
+                  ৳{originalDisplayPrice}
+                </span>
+                {discountPct > 0 && (
+                  <span className="px-2 py-0.5 text-xs font-bold rounded bg-red-100 text-[#DB4444]">
+                    -{discountPct}% OFF
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {wholesaleOffer && (
-            <div className={'rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm'}>
-              <div className={'flex flex-wrap items-center justify-between gap-2'}>
-                <span className={'font-semibold text-emerald-900'}>Wholesale: BDT {cartProduct.wholesalePrice} per unit</span>
-                <span className={'rounded-full bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white'}>Min {wholesaleMinQuantity} units</span>
+            <div className="space-y-3">
+              {/* Single vs Wholesale selector buttons (#6) */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWholesaleSelected(false);
+                    setQuantity(1);
+                  }}
+                  className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
+                    !wholesaleActive && !wholesaleSelected
+                      ? 'border-[var(--color-primary,#eb6e1b)] bg-[var(--color-button,#eb6e1b)] text-white shadow-xs'
+                      : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
+                  }`}
+                >
+                  Single Price: ৳{retailDisplayPrice} (1+ pcs)
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleWholesale}
+                  className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                    wholesaleActive || wholesaleSelected
+                      ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                      : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  }`}
+                >
+                  <span>Wholesale: ৳{cartProduct.wholesalePrice}/unit</span>
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-700 text-white">
+                    Min {wholesaleMinQuantity} pcs
+                  </span>
+                </button>
               </div>
-              <p className={'mt-2 text-emerald-700'}>
-                {wholesaleActive
-                  ? 'Wholesale price is active for this quantity.'
-                  : 'Add ' + Math.max(0, wholesaleMinQuantity - quantity) + ' more to unlock the wholesale price.'}
-              </p>
-              <div className={'mt-4 grid grid-cols-1 gap-2 border-t border-emerald-200 pt-3 sm:grid-cols-3'}>
-                <div className={'rounded-md bg-white/80 p-3'}>
-                  <span className={'block text-xs text-gray-500'}>Quantity</span>
-                  <strong className={'mt-1 block text-base text-gray-950'}>{quantity} units</strong>
+
+              {(wholesaleSelected || wholesaleActive) && (
+                <div className={'rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm animate-fadeIn'}>
+                  <div className={'flex flex-wrap items-center justify-between gap-2'}>
+                    <span className={'font-semibold text-emerald-900'}>Wholesale: BDT {cartProduct.wholesalePrice} per unit</span>
+                    <span className={'rounded-full bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white'}>Min {wholesaleMinQuantity} units</span>
+                  </div>
+                  <p className={'mt-2 text-emerald-700'}>
+                    {wholesaleActive
+                      ? 'Wholesale price is active for this quantity.'
+                      : 'Add ' + Math.max(0, wholesaleMinQuantity - quantity) + ' more to unlock the wholesale price.'}
+                  </p>
+                  <div className={'mt-4 grid grid-cols-1 gap-2 border-t border-emerald-200 pt-3 sm:grid-cols-3'}>
+                    <div className={'rounded-md bg-white/80 p-3'}>
+                      <span className={'block text-xs text-gray-500'}>Quantity</span>
+                      <strong className={'mt-1 block text-base text-gray-950'}>{quantity} units</strong>
+                    </div>
+                    <div className={'rounded-md bg-white/80 p-3'}>
+                      <span className={'block text-xs text-gray-500'}>Total price</span>
+                      <strong className={'mt-1 block text-base text-gray-950'}>
+                        BDT {totalPrice.toLocaleString('en-BD', { maximumFractionDigits: 2 })}
+                      </strong>
+                    </div>
+                    <div className={'rounded-md bg-emerald-700 p-3 text-white'}>
+                      <span className={'block text-xs text-emerald-100'}>You save</span>
+                      <strong className={'mt-1 block text-base'}>
+                        BDT {totalSavings.toLocaleString('en-BD', { maximumFractionDigits: 2 })}
+                      </strong>
+                    </div>
+                  </div>
+                  {wholesaleActive && (
+                    <p className={'mt-2 text-xs text-emerald-700'}>
+                      Regular total: BDT {regularTotal.toLocaleString('en-BD', { maximumFractionDigits: 2 })}
+                    </p>
+                  )}
                 </div>
-                <div className={'rounded-md bg-white/80 p-3'}>
-                  <span className={'block text-xs text-gray-500'}>Total price</span>
-                  <strong className={'mt-1 block text-base text-gray-950'}>
-                    BDT {totalPrice.toLocaleString('en-BD', { maximumFractionDigits: 2 })}
-                  </strong>
-                </div>
-                <div className={'rounded-md bg-emerald-700 p-3 text-white'}>
-                  <span className={'block text-xs text-emerald-100'}>You save</span>
-                  <strong className={'mt-1 block text-base'}>
-                    BDT {totalSavings.toLocaleString('en-BD', { maximumFractionDigits: 2 })}
-                  </strong>
-                </div>
-              </div>
-              {wholesaleActive && (
-                <p className={'mt-2 text-xs text-emerald-700'}>
-                  Regular total: BDT {regularTotal.toLocaleString('en-BD', { maximumFractionDigits: 2 })}
-                </p>
               )}
             </div>
           )}

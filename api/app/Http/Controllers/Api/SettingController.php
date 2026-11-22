@@ -126,6 +126,13 @@ class SettingController extends Controller
                     'type' => Setting::get('payment.rocket_type', 'Personal'),
                     'instructions' => Setting::get('payment.rocket_instructions', 'Please Send Money to our Rocket Personal number, then enter your Rocket mobile number and Transaction ID (TrxID) below.'),
                 ],
+                'upay' => [
+                    'enabled' => (bool) Setting::get('payment.upay_enabled', false),
+                    'title' => Setting::get('payment.upay_title', 'Upay'),
+                    'number' => Setting::get('payment.upay_number', ''),
+                    'type' => Setting::get('payment.upay_type', 'Personal'),
+                    'instructions' => Setting::get('payment.upay_instructions', 'Please Send Money to our Upay Personal number, then enter your Upay mobile number and Transaction ID (TrxID) below.'),
+                ],
             ],
 
             'tracking' => array_filter([
