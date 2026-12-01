@@ -76,7 +76,7 @@ class CategoryForm
                                 ]),
 
                             Section::make('Subcategories (Nested Categories)')
-                                ->description('Quickly add, edit, reorder, or remove subcategories directly inside this category.')
+                                ->description('Quickly add, edit, upload icons (64 × 64 px), reorder, or remove subcategories directly inside this category.')
                                 ->icon('heroicon-o-list-bullet')
                                 ->schema([
                                     Repeater::make('children')
@@ -88,8 +88,18 @@ class CategoryForm
                                         ->collapsible()
                                         ->addActionLabel('Add Subcategory')
                                         ->itemLabel(fn (array $state): string => (string) ($state['name'] ?? 'New Subcategory'))
-                                        ->columns(3)
+                                        ->columns(6)
                                         ->schema([
+                                            FileUpload::make('image')
+                                                ->label('Subcategory Icon (64×64 px)')
+                                                ->image()
+                                                ->disk('public')
+                                                ->directory('categories')
+                                                ->imagePreviewHeight('64')
+                                                ->maxSize(2048)
+                                                ->helperText('Size: 64 × 64 px (1:1 square, PNG/SVG/WebP, max 2 MB).')
+                                                ->columnSpan(2),
+
                                             TextInput::make('name')
                                                 ->label('Subcategory Name')
                                                 ->placeholder('e.g. Kitchen & Dining')
@@ -100,32 +110,37 @@ class CategoryForm
                                                     if (blank($get('slug')) && filled($state)) {
                                                         $set('slug', Str::slug((string) $state));
                                                     }
-                                                }),
+                                                })
+                                                ->columnSpan(2),
 
                                             TextInput::make('slug')
                                                 ->label('URL Slug')
                                                 ->placeholder('auto-generated')
-                                                ->maxLength(180),
+                                                ->maxLength(180)
+                                                ->columnSpan(1),
 
                                             Toggle::make('is_active')
                                                 ->label('Active')
-                                                ->default(true),
+                                                ->default(true)
+                                                ->inline(false)
+                                                ->columnSpan(1),
                                         ]),
                                 ]),
                         ])->columnSpan(['xl' => 2]),
 
                         Group::make([
-                            Section::make('Category image & display')
-                                ->description('Thumbnail icon/photo and display order on the storefront.')
+                            Section::make('Category icon & display')
+                                ->description('Upload category/subcategory icon and set display order on the storefront.')
                                 ->icon('heroicon-o-photo')
                                 ->schema([
                                     FileUpload::make('image')
-                                        ->label('Category thumbnail')
+                                        ->label('Category Icon / Thumbnail (64×64 px or 128×128 px)')
                                         ->image()
                                         ->disk('public')
                                         ->directory('categories')
-                                        ->imagePreviewHeight('150')
-                                        ->helperText('Square image recommended (JPG, PNG, WebP).'),
+                                        ->imagePreviewHeight('140')
+                                        ->maxSize(2048)
+                                        ->helperText('Recommended size: 64 × 64 px (Sidebar/Menu Icon) or 128 × 128 px (Homepage Card), 1:1 Square ratio. Formats: PNG (transparent recommended), SVG, WebP, JPG — Max 2 MB.'),
 
                                     TextInput::make('sort_order')
                                         ->label('Display order')

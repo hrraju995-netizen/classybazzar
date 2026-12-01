@@ -10,8 +10,10 @@ import { getCategories } from '@/lib/api/products';
 import CategoryCard from './CategoryCard';
 import SectionHeading from './SectionHeading';
 
-const Category = ({ config = {}, categoryIds = [] }) => {
-  const [categories, setCategories] = useState([]);
+const Category = ({ config = {}, categoryIds = [], initialCategories = [] }) => {
+  const [categories, setCategories] = useState(
+    Array.isArray(initialCategories) ? initialCategories : []
+  );
 
   useEffect(() => {
     let active = true;

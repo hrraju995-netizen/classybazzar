@@ -21,22 +21,23 @@ const fallbackSections = [
 export default async function Home() {
   const settings = await getSettingsSafe();
   const home = settings.home ?? {};
+  const categories = settings.categories ?? [];
   const sections = home.sections?.length ? home.sections : fallbackSections;
 
   return (
     <main>
-      <HomeHero home={home} />
+      <HomeHero home={home} categories={categories} />
       {sections.filter((section) => section.enabled !== false).map((section, index) => (
-        <HomepageSection key={`${section.type}-${index}`} section={section} home={home} />
+        <HomepageSection key={`${section.type}-${index}`} section={section} home={home} categories={categories} />
       ))}
     </main>
   );
 }
 
-const HomepageSection = ({ section, home }) => {
+const HomepageSection = ({ section, home, categories }) => {
   switch (section.type) {
     case 'flash_sales': return <FlashSales config={section} />;
-    case 'categories': return <Category config={section} categoryIds={home.categoryIds || []} />;
+    case 'categories': return <Category config={section} categoryIds={home.categoryIds || []} initialCategories={categories} />;
     case 'best_selling': return <BestSelling config={section} />;
     case 'promo': return <RadioExprience config={section} />;
     case 'products': return <OurProduct config={section} />;

@@ -52,6 +52,20 @@ class Category extends Model
                 $category->parent_id = null;
             }
         });
+
+        static::saved(function (): void {
+            try {
+                app(\App\Services\StorefrontCache::class)->flush(['categories', 'settings', 'home']);
+            } catch (\Throwable) {
+            }
+        });
+
+        static::deleted(function (): void {
+            try {
+                app(\App\Services\StorefrontCache::class)->flush(['categories', 'settings', 'home']);
+            } catch (\Throwable) {
+            }
+        });
     }
 
     public function getRouteKeyName(): string

@@ -23,21 +23,7 @@ import { getCategories } from '@/lib/api/products';
 import { getStoredUser } from '@/lib/api/auth';
 import { useHydrated } from '@/hooks/useHydrated';
 import MenuSection from './MenuSection';
-import CategorySidebar, { getCategoryIcon } from './CategorySidebar';
-
-const fallbackCategories = [
-  { name: 'Beauty', slug: 'beauty' },
-  { name: 'Fragrances', slug: 'fragrances' },
-  { name: 'Furniture', slug: 'furniture' },
-  { name: 'Groceries', slug: 'groceries' },
-  { name: 'Home Decoration', slug: 'home-decoration' },
-  { name: 'Kitchen Accessories', slug: 'kitchen-accessories' },
-  { name: 'Laptops', slug: 'laptops' },
-  { name: 'Mens Shirts', slug: 'mens-shirts' },
-  { name: 'Mens Shoes', slug: 'mens-shoes' },
-  { name: 'Mens Watches', slug: 'mens-watches' },
-  { name: 'Mobile Accessories', slug: 'mobile-accessories' },
-];
+import CategorySidebar, { CategoryIcon } from './CategorySidebar';
 
 const MenuBar = ({ settings }) => {
   const pathname = usePathname();
@@ -46,7 +32,9 @@ const MenuBar = ({ settings }) => {
   const wishlist = useWishlistStore((state) => state.wishlist);
   const { isDrawerOpen, closeDrawer, toggleDrawer } = useDrawerStore();
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [categories, setCategories] = useState(fallbackCategories);
+  const [categories, setCategories] = useState(
+    Array.isArray(settings?.categories) ? settings.categories : []
+  );
   const [expandedCats, setExpandedCats] = useState({});
   const [user, setUser] = useState(null);
   const isMounted = useHydrated();
@@ -126,7 +114,7 @@ const MenuBar = ({ settings }) => {
                 className={`absolute top-full left-0 w-full bg-white border border-t-0 border-gray-200 rounded-b-md shadow-xl z-50 transition-all ${dropdownOpen ? 'block' : 'hidden group-hover:block'
                   }`}
               >
-                <CategorySidebar onSelect={() => setDropdownOpen(false)} />
+                <CategorySidebar initialCategories={categories} onSelect={() => setDropdownOpen(false)} />
               </div>
             )}
           </div>
@@ -203,8 +191,8 @@ const MenuBar = ({ settings }) => {
                       onClick={closeDrawer}
                       className='flex items-center gap-3.5 min-w-0 flex-1'
                     >
-                      <span className='text-gray-400 group-hover:text-[var(--color-primary,#eb6e1b)] transition-colors shrink-0'>
-                        {getCategoryIcon(cat.name, cat.slug)}
+                      <span className='text-gray-400 group-hover:text-[var(--color-primary,#eb6e1b)] transition-colors shrink-0 flex items-center justify-center w-5 h-5'>
+                        <CategoryIcon category={cat} size={20} />
                       </span>
                       <span className='text-sm font-medium text-gray-700 group-hover:text-gray-900 truncate'>
                         {cat.name}
@@ -234,14 +222,17 @@ const MenuBar = ({ settings }) => {
 
                   {/* Mobile Subcategories accordion */}
                   {hasChildren && isExpanded && (
-                    <div className='bg-gray-50/70 pl-11 pr-4 py-1.5 divide-y divide-gray-100/70 border-t border-gray-50'>
+                    <div className='bg-gray-50/70 pl-10 pr-4 py-1.5 divide-y divide-gray-100/70 border-t border-gray-50'>
                       {cat.children.map((sub, subIdx) => (
                         <Link
                           key={sub.slug || subIdx}
                           href={`/products?category=${sub.slug}`}
                           onClick={closeDrawer}
-                          className='flex items-center justify-between py-2 text-xs font-medium text-gray-600 hover:text-[var(--color-primary,#eb6e1b)]'
+                          className='flex items-center gap-2.5 py-2 text-xs font-medium text-gray-600 hover:text-[var(--color-primary,#eb6e1b)]'
                         >
+                          <span className='text-gray-400 shrink-0 flex items-center justify-center w-[18px] h-[18px]'>
+                            <CategoryIcon category={sub} size={18} />
+                          </span>
                           <span className='truncate'>{sub.name}</span>
                         </Link>
                       ))}

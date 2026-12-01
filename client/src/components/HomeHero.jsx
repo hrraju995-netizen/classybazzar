@@ -1,7 +1,7 @@
 import CategorySidebar from './CategorySidebar';
 import Banner from './Banner';
 
-export default function HomeHero({ home = {} }) {
+export default function HomeHero({ home = {}, categories = [] }) {
   if (home.sliderEnabled === false) {
     return null;
   }
@@ -18,7 +18,7 @@ export default function HomeHero({ home = {} }) {
       <div className='container mx-auto lg:grid lg:grid-cols-[17rem_1fr] lg:gap-5 items-start'>
         {/* Left Column: All Categories Dropdown/Sidebar (matches Image 1) */}
         <aside className='hidden lg:block w-[17rem] bg-white border border-t-0 border-gray-200 rounded-b-md shadow-sm relative z-30'>
-          <CategorySidebar />
+          <CategorySidebar initialCategories={categories} />
         </aside>
 
         {/* Right Column: Hero Banner Slider (Full Width on mobile, matches Image 4) */}

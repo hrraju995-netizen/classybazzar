@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\CategoryResource;
+use App\Models\Category;
 use App\Models\Menu;
 use App\Models\Setting;
 use App\Support\Media;
@@ -143,6 +145,24 @@ class SettingController extends Controller
             ]),
 
             'menus' => $this->menus(),
+
+            'categories' => CategoryResource::collection(
+                Category::query()
+                    ->active()
+                    ->whereNull('parent_id')
+                    ->withCount(['products' => fn ($q) => $q->where('is_active', true)])
+                    ->with([
+                        'children' => fn ($q) => $q->active()
+                            ->withCount(['products' => fn ($p) => $p->where('is_active', true)])
+                            ->with([
+                                'children' => fn ($q2) => $q2->active()
+                                    ->withCount(['products' => fn ($p2) => $p2->where('is_active', true)]),
+                            ]),
+                    ])
+                    ->orderBy('sort_order')
+                    ->orderBy('name')
+                    ->get()
+            ),
         ]);
     }
 
