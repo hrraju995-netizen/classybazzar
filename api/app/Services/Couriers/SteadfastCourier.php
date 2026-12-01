@@ -9,9 +9,6 @@ use Illuminate\Support\Facades\Http;
 
 /**
  * Steadfast Courier (portal.packzy.com).
- *
- * Auth is two static headers - no OAuth, no token refresh - so a consignment
- * is a single POST.
  */
 class SteadfastCourier
 {
@@ -26,21 +23,23 @@ class SteadfastCourier
     public function createConsignment(Order $order): CourierResult
     {
         if (! $this->isConfigured()) {
-            throw new CourierException('Steadfast API credentials are not set. Add them under Settings.');
+            throw new CourierException('Steadfast API credentials are not set. Add them under Site Settings -> Courier API.');
+        }
+
+        $phone = $this->cleanPhone((string) $order->phone);
+        $address = trim((string) $order->address);
+        if (mb_strlen($address) < 5) {
+            $address = trim($address.', Dhaka, Bangladesh', ', ');
         }
 
         $response = Http::timeout(20)
-            ->withHeaders([
-                'Api-Key' => Setting::get('courier.steadfast.api_key'),
-                'Secret-Key' => Setting::get('courier.steadfast.secret_key'),
-                'Content-Type' => 'application/json',
-            ])
+            ->withHeaders($this->headers())
+            ->acceptJson()
             ->post($this->baseUrl().'/create_order', [
                 'invoice' => $order->order_number,
-                'recipient_name' => $order->customer_name,
-                'recipient_phone' => $order->phone,
-                'recipient_address' => $order->address,
-                // Only collect cash when the customer has not already paid.
+                'recipient_name' => $order->customer_name ?: 'Customer',
+                'recipient_phone' => $phone,
+                'recipient_address' => $address,
                 'cod_amount' => $order->payment_status === 'paid'
                     ? 0
                     : Money::toTaka($order->total),
@@ -53,17 +52,20 @@ class SteadfastCourier
             );
         }
 
-        $data = $response->json();
+        $data = $response->json() ?? [];
 
         if (($data['status'] ?? null) !== 200) {
-            throw new CourierException($data['message'] ?? 'Steadfast returned an unexpected response.');
+            $errors = isset($data['errors']) && is_array($data['errors'])
+                ? ' '.json_encode($data['errors'], JSON_UNESCAPED_UNICODE)
+                : '';
+            throw new CourierException(($data['message'] ?? 'Steadfast returned an unexpected response.').$errors);
         }
 
         $consignment = $data['consignment'] ?? [];
 
         return new CourierResult(
             consignmentId: (string) ($consignment['consignment_id'] ?? ''),
-            trackingCode: $consignment['tracking_code'] ?? null,
+            trackingCode: $consignment['tracking_code'] ?? (string) ($consignment['consignment_id'] ?? ''),
             raw: $data,
         );
     }
@@ -74,10 +76,8 @@ class SteadfastCourier
     public function checkStatus(string $consignmentId): array
     {
         $response = Http::timeout(20)
-            ->withHeaders([
-                'Api-Key' => Setting::get('courier.steadfast.api_key'),
-                'Secret-Key' => Setting::get('courier.steadfast.secret_key'),
-            ])
+            ->withHeaders($this->headers())
+            ->acceptJson()
             ->get($this->baseUrl()."/status_by_cid/{$consignmentId}");
 
         $data = $response->json() ?? [];
@@ -90,20 +90,106 @@ class SteadfastCourier
 
     public function balance(): ?float
     {
-        $response = Http::timeout(20)
-            ->withHeaders([
-                'Api-Key' => Setting::get('courier.steadfast.api_key'),
-                'Secret-Key' => Setting::get('courier.steadfast.secret_key'),
-            ])
+        if (! $this->isConfigured()) {
+            throw new CourierException('Enter Steadfast API Key and Secret Key first, then save settings.');
+        }
+
+        $response = Http::timeout(15)
+            ->withHeaders($this->headers())
+            ->acceptJson()
             ->get($this->baseUrl().'/get_balance');
 
-        return $response->json('current_balance');
+        if ($response->failed() || ($response->json('status') ?? 200) !== 200) {
+            throw new CourierException('Steadfast authentication failed ('.$response->status().'): '.$response->body());
+        }
+
+        $bal = $response->json('current_balance');
+
+        return $bal !== null ? (float) $bal : null;
+    }
+
+    /**
+     * Query Steadfast customer parcel delivery / cancellation history by phone number.
+     *
+     * @return array{configured: bool, ok: bool, total: int, delivered: int, cancelled: int, message?: string}
+     */
+    public function fraudCheck(string $phone): array
+    {
+        if (! $this->isConfigured()) {
+            return [
+                'configured' => false,
+                'ok' => false,
+                'total' => 0,
+                'delivered' => 0,
+                'cancelled' => 0,
+                'message' => 'Steadfast API keys not configured in Courier API settings.',
+            ];
+        }
+
+        $cleanPhone = $this->cleanPhone($phone);
+
+        try {
+            $response = Http::timeout(12)
+                ->withHeaders($this->headers())
+                ->acceptJson()
+                ->get($this->baseUrl().'/fraud_check/'.$cleanPhone);
+
+            if ($response->failed()) {
+                return [
+                    'configured' => true,
+                    'ok' => false,
+                    'total' => 0,
+                    'delivered' => 0,
+                    'cancelled' => 0,
+                    'message' => 'HTTP '.$response->status(),
+                ];
+            }
+
+            $json = $response->json() ?? [];
+            $delivered = (int) ($json['total_delivered'] ?? $json['delivered'] ?? data_get($json, 'data.total_delivered', 0));
+            $cancelled = (int) ($json['total_cancelled'] ?? $json['cancelled'] ?? data_get($json, 'data.total_cancelled', 0));
+            $total = (int) ($json['total_parcels'] ?? $json['total'] ?? ($delivered + $cancelled));
+
+            return [
+                'configured' => true,
+                'ok' => true,
+                'total' => max($total, $delivered + $cancelled),
+                'delivered' => $delivered,
+                'cancelled' => $cancelled,
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'configured' => true,
+                'ok' => false,
+                'total' => 0,
+                'delivered' => 0,
+                'cancelled' => 0,
+                'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    protected function cleanPhone(string $phone): string
+    {
+        $digits = preg_replace('/\D/', '', $phone);
+
+        return preg_replace('/^88(?=01)/', '', (string) $digits);
+    }
+
+    /** @return array<string, string> */
+    protected function headers(): array
+    {
+        return [
+            'Api-Key' => trim((string) Setting::get('courier.steadfast.api_key')),
+            'Secret-Key' => trim((string) Setting::get('courier.steadfast.secret_key')),
+            'Content-Type' => 'application/json',
+        ];
     }
 
     protected function baseUrl(): string
     {
         return rtrim(
-            Setting::get('courier.steadfast.base_url', 'https://portal.packzy.com/api/v1'),
+            (string) Setting::get('courier.steadfast.base_url', 'https://portal.packzy.com/api/v1'),
             '/'
         );
     }

@@ -5,11 +5,16 @@ namespace App\Filament\Pages;
 use App\Http\Controllers\Api\SettingController;
 use App\Models\Category;
 use App\Models\Setting;
+use App\Services\Couriers\CourierException;
+use App\Services\Couriers\PathaoCourier;
+use App\Services\Couriers\SteadfastCourier;
 use App\Services\StorefrontCache;
 use App\Support\Media;
 use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
@@ -157,6 +162,7 @@ class ManageSettings extends Page implements HasForms
             'contact.whatsapp' => '8801793293600',
             'contact.messenger' => 'amarClassyBazar',
             'contact.show_floating_chat' => true,
+            'contact.chat_buttons' => $this->defaultChatButtons(),
 
             'tracking.fb_pixel_id' => '',
             'tracking.ga_measurement_id' => '',
@@ -166,6 +172,7 @@ class ManageSettings extends Page implements HasForms
             'shipping.inside_dhaka' => 7000,
             'shipping.outside_dhaka' => 13000,
             'shipping.free_above' => 0,
+            'shipping.methods' => $this->defaultShippingMethods(),
 
             'payment.cod_enabled' => true,
             'payment.cod_title' => 'Cash on Delivery',
@@ -244,7 +251,45 @@ class ManageSettings extends Page implements HasForms
         $data = array_merge($data, $this->unpackSlidesToFields($slides));
 
         foreach (['shipping_inside_dhaka', 'shipping_outside_dhaka', 'shipping_free_above'] as $field) {
-            $data[$field] = Money::toTaka((int) $data[$field]);
+            $data[$field] = Money::toTaka((int) ($data[$field] ?? 0));
+        }
+
+        // Hydrate dynamic shipping methods CRUD (convert poisha -> Taka)
+        $rawMethods = $data['shipping_methods'] ?? null;
+        if (! is_array($rawMethods) || count($rawMethods) === 0) {
+            $rawMethods = [
+                [
+                    'id' => 'inside',
+                    'name' => 'Inside Dhaka',
+                    'charge' => Setting::get('shipping.inside_dhaka', 7000),
+                    'estimated_days' => '1-2 Days',
+                    'enabled' => true,
+                ],
+                [
+                    'id' => 'outside',
+                    'name' => 'Outside Dhaka',
+                    'charge' => Setting::get('shipping.outside_dhaka', 13000),
+                    'estimated_days' => '3-5 Days',
+                    'enabled' => true,
+                ],
+            ];
+        }
+        $data['shipping_methods'] = array_values(array_map(function ($m) {
+            $m = is_array($m) ? $m : [];
+            $m['charge'] = Money::toTaka((int) ($m['charge'] ?? 0));
+            $m['enabled'] = (bool) ($m['enabled'] ?? true);
+
+            return $m;
+        }, $rawMethods));
+
+        // Hydrate floating chat buttons CRUD from legacy contact fields if not yet customized
+        if (! is_array($data['contact_chat_buttons'] ?? null) || count($data['contact_chat_buttons']) === 0) {
+            $data['contact_chat_buttons'] = $this->defaultChatButtons(
+                (string) ($data['contact_whatsapp'] ?? '8801793293600'),
+                (string) ($data['contact_messenger'] ?? 'amarClassyBazar'),
+                (string) ($data['contact_phone'] ?? '+8801793293600'),
+                (string) ($data['contact_email'] ?? 'support@classybazar.com'),
+            );
         }
 
         $this->form->fill($data);
@@ -394,11 +439,47 @@ class ManageSettings extends Page implements HasForms
             }
 
             $value = $state[$field];
-            if (str_starts_with($key, 'shipping.')) {
+            if (in_array($key, ['shipping.inside_dhaka', 'shipping.outside_dhaka', 'shipping.free_above'], true)) {
                 $value = Money::toPoisha($value ?? 0);
+            } elseif ($key === 'shipping.methods' && is_array($value)) {
+                $normalizedMethods = [];
+                foreach (array_values($value) as $idx => $m) {
+                    if (! is_array($m)) {
+                        continue;
+                    }
+                    $name = trim((string) ($m['name'] ?? ''));
+                    if ($name === '') {
+                        continue;
+                    }
+                    $id = trim((string) ($m['id'] ?? ''));
+                    if ($id === '') {
+                        $id = Str::slug($name) ?: 'zone-'.($idx + 1);
+                    }
+                    $poisha = Money::toPoisha($m['charge'] ?? 0);
+                    $normalizedMethods[] = [
+                        'id' => $id,
+                        'name' => $name,
+                        'charge' => $poisha,
+                        'estimated_days' => trim((string) ($m['estimated_days'] ?? '2-4 Days')),
+                        'enabled' => (bool) ($m['enabled'] ?? true),
+                    ];
+
+                    if ($id === 'inside') {
+                        Setting::put('shipping.inside_dhaka', $poisha);
+                    } elseif ($id === 'outside') {
+                        Setting::put('shipping.outside_dhaka', $poisha);
+                    }
+                }
+                $value = $normalizedMethods;
             }
 
             Setting::put($key, $value);
+        }
+
+        if ($this->section === 'couriers') {
+            Cache::forget('pathao.access_token');
+            Cache::forget('pathao.stores');
+            Cache::forget('pathao.cities');
         }
 
         app(StorefrontCache::class)->flush(['settings', 'home', 'products', 'categories', 'pages']);
@@ -457,6 +538,71 @@ class ManageSettings extends Page implements HasForms
                 ->action('resetDefaultBranding');
         }
 
+        if ($this->section === 'couriers') {
+            $actions[] = Action::make('testSteadfast')
+                ->label('Test Steadfast')
+                ->icon('heroicon-o-bolt')
+                ->color('info')
+                ->action(function (): void {
+                    $this->save();
+                    try {
+                        $bal = app(SteadfastCourier::class)->balance();
+                        Notification::make()->success()
+                            ->title('Steadfast Connected Successfully!')
+                            ->body('Current Steadfast Merchant Balance: ৳'.number_format((float) ($bal ?? 0), 2))
+                            ->persistent()
+                            ->send();
+                    } catch (CourierException|\Throwable $e) {
+                        Notification::make()->danger()
+                            ->title('Steadfast Connection Failed')
+                            ->body($e->getMessage())
+                            ->persistent()
+                            ->send();
+                    }
+                });
+
+            $actions[] = Action::make('testPathao')
+                ->label('Connect Pathao & Load Cities/Zones')
+                ->icon('heroicon-o-arrow-path')
+                ->color('success')
+                ->action(function (): void {
+                    $this->save();
+                    try {
+                        $pathao = app(PathaoCourier::class);
+                        $pathao->accessToken(true);
+                        $stores = $pathao->storeOptions(true);
+                        $cities = $pathao->cityOptions(true);
+
+                        if (blank($this->data['courier_pathao_store_id'] ?? null) && count($stores) > 0) {
+                            $firstStoreId = array_key_first($stores);
+                            $this->data['courier_pathao_store_id'] = (string) $firstStoreId;
+                            Setting::put('courier.pathao.store_id', (string) $firstStoreId);
+                        }
+
+                        Notification::make()->success()
+                            ->title('Pathao Connected! Stores, Cities & Zones Loaded')
+                            ->body('Found '.count($stores).' store(s) and '.count($cities).' cities. Choose your Store, Default City & Default Zone below and click Save changes.')
+                            ->persistent()
+                            ->send();
+                    } catch (CourierException|\Throwable $e) {
+                        Notification::make()->danger()
+                            ->title('Pathao Connection Failed')
+                            ->body($e->getMessage())
+                            ->persistent()
+                            ->send();
+                    }
+                });
+        }
+
+        if ($this->section === 'tracking') {
+            $actions[] = Action::make('pixelTestMode')
+                ->label('Verify Pixels on Storefront')
+                ->icon('heroicon-o-beaker')
+                ->color('info')
+                ->url(fn (): string => rtrim(config('services.storefront.url'), '/').'/?pixel_test=1')
+                ->openUrlInNewTab();
+        }
+
         $actions[] = Action::make('livePreview')
             ->label('Live Preview')
             ->icon('heroicon-o-arrow-top-right-on-square')
@@ -498,6 +644,42 @@ class ManageSettings extends Page implements HasForms
             ['title' => 'FREE AND FAST DELIVERY', 'description' => 'Fast delivery across Bangladesh'],
             ['title' => '24/7 CUSTOMER SERVICE', 'description' => 'Friendly customer support whenever you need it'],
             ['title' => 'MONEY BACK GUARANTEE', 'description' => 'Simple returns and dependable purchase protection'],
+        ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    protected function defaultShippingMethods(): array
+    {
+        return [
+            [
+                'id' => 'inside',
+                'name' => 'Inside Dhaka',
+                'charge' => 7000,
+                'estimated_days' => '1-2 Days',
+                'enabled' => true,
+            ],
+            [
+                'id' => 'outside',
+                'name' => 'Outside Dhaka',
+                'charge' => 13000,
+                'estimated_days' => '3-5 Days',
+                'enabled' => true,
+            ],
+        ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    protected function defaultChatButtons(
+        string $whatsapp = '8801793293600',
+        string $messenger = 'amarClassyBazar',
+        string $phone = '+8801793293600',
+        string $email = 'support@classybazar.com',
+    ): array {
+        return [
+            ['enabled' => true, 'platform' => 'whatsapp', 'label' => 'WhatsApp', 'value' => $whatsapp],
+            ['enabled' => true, 'platform' => 'messenger', 'label' => 'Messenger', 'value' => $messenger],
+            ['enabled' => true, 'platform' => 'phone', 'label' => 'Call Us', 'value' => $phone],
+            ['enabled' => true, 'platform' => 'email', 'label' => 'Email Us', 'value' => $email],
         ];
     }
 
@@ -1134,27 +1316,56 @@ class ManageSettings extends Page implements HasForms
                     Textarea::make('contact_address')->label('Physical address')->rows(3)->columnSpanFull(),
                 ]),
 
-            Section::make('Floating live chat button (WhatsApp & Messenger)')
-                ->description('Configure the floating quick-contact button displayed at the bottom-right corner of the storefront.')
+            Section::make('Floating Quick-Contact Buttons (Full On/Off & CRUD)')
+                ->description('Turn the entire floating menu On/Off, or individually enable/disable, edit, reorder, add, or delete any quick-contact button (WhatsApp, Messenger, Call, Email, Telegram, etc.).')
                 ->icon('heroicon-o-chat-bubble-left-right')
-                ->columns(2)
                 ->schema([
                     Toggle::make('contact_show_floating_chat')
-                        ->label('Show floating chat button on storefront')
+                        ->label('Master Switch: Show Floating Chat Menu on Storefront')
                         ->default(true)
-                        ->columnSpanFull(),
+                        ->live(),
 
-                    TextInput::make('contact_whatsapp')
-                        ->label('WhatsApp number (with country code)')
-                        ->prefixIcon('heroicon-o-phone')
-                        ->placeholder('8801793293600')
-                        ->helperText('Digits only with country code, e.g. 88017XXXXXXXX'),
+                    Repeater::make('contact_chat_buttons')
+                        ->label('Floating Buttons List')
+                        ->reorderable()
+                        ->collapsible()
+                        ->defaultItems(4)
+                        ->addActionLabel('Add Another Floating Button')
+                        ->itemLabel(fn (array $state): string => ($state['label'] ?? ucfirst((string) ($state['platform'] ?? 'Button'))).' — '.(($state['enabled'] ?? true) ? 'ON ✅' : 'OFF ❌'))
+                        ->columns(4)
+                        ->schema([
+                            Toggle::make('enabled')
+                                ->label('Button On / Off')
+                                ->default(true)
+                                ->inline(false)
+                                ->live(),
 
-                    TextInput::make('contact_messenger')
-                        ->label('Facebook Messenger username / Page ID')
-                        ->prefixIcon('heroicon-o-chat-bubble-oval-left-ellipsis')
-                        ->placeholder('amarClassyBazar')
-                        ->helperText('Used for https://m.me/your-page-username'),
+                            Select::make('platform')
+                                ->label('Button Type')
+                                ->options([
+                                    'whatsapp' => 'WhatsApp',
+                                    'messenger' => 'Facebook Messenger',
+                                    'phone' => 'Phone Call',
+                                    'email' => 'Email',
+                                    'telegram' => 'Telegram',
+                                    'instagram' => 'Instagram',
+                                    'custom' => 'Custom Link (URL)',
+                                ])
+                                ->native(false)
+                                ->required()
+                                ->live(),
+
+                            TextInput::make('label')
+                                ->label('Tooltip / Label')
+                                ->placeholder('e.g. WhatsApp Us')
+                                ->required(),
+
+                            TextInput::make('value')
+                                ->label('Number / Username / URL')
+                                ->placeholder('88017XXXXXXXX or username or https://...')
+                                ->helperText('WhatsApp: 88017... | Messenger: pageUsername | Phone: +88017... | Email: support@...')
+                                ->required(),
+                        ]),
                 ]),
         ]);
     }
@@ -1162,15 +1373,60 @@ class ManageSettings extends Page implements HasForms
     protected function shippingTab(): Tab
     {
         return Tab::make('Shipping')->icon('heroicon-o-truck')->schema([
-            Section::make('Delivery charges')
-                ->description('Set standard delivery rates in Taka and optional free shipping threshold.')
-                ->icon('heroicon-o-truck')
-                ->columns(3)
+            Section::make('Free Delivery Threshold')
+                ->description('Automatically waive delivery charges when a customer orders above a target amount.')
+                ->icon('heroicon-o-gift')
                 ->schema([
-                    TextInput::make('shipping_inside_dhaka')->label('Inside Dhaka')->prefix('৳')->numeric()->required(),
-                    TextInput::make('shipping_outside_dhaka')->label('Outside Dhaka')->prefix('৳')->numeric()->required(),
-                    TextInput::make('shipping_free_above')->label('Free delivery above')->prefix('৳')->numeric()
-                        ->helperText('Set 0 to never give free delivery.'),
+                    TextInput::make('shipping_free_above')
+                        ->label('Free delivery on orders above (৳)')
+                        ->prefix('৳')
+                        ->numeric()
+                        ->default(0)
+                        ->helperText('Enter 0 to disable free delivery. Example: enter 2000 so orders of ৳2,000+ get FREE shipping.'),
+                ]),
+
+            Section::make('Delivery Zones & Shipping Charges (CRUD)')
+                ->description('Create, edit, reorder, enable/disable, or delete as many delivery areas as you need (e.g. Inside Dhaka, Sub-Dhaka, Outside Dhaka, Express Delivery).')
+                ->icon('heroicon-o-truck')
+                ->schema([
+                    Repeater::make('shipping_methods')
+                        ->hiddenLabel()
+                        ->reorderable()
+                        ->collapsible()
+                        ->minItems(1)
+                        ->addActionLabel('Add New Delivery Zone / Method')
+                        ->itemLabel(fn (array $state): string => ($state['name'] ?? 'Delivery Zone').' — ৳'.($state['charge'] ?? 0).(($state['enabled'] ?? true) ? '' : ' (Disabled)'))
+                        ->columns(5)
+                        ->schema([
+                            Hidden::make('id'),
+
+                            TextInput::make('name')
+                                ->label('Delivery Area / Method Name')
+                                ->placeholder('e.g. Dhaka Sub-Urban (Savar, Gazipur)')
+                                ->required()
+                                ->columnSpan(2),
+
+                            TextInput::make('charge')
+                                ->label('Delivery Charge')
+                                ->prefix('৳')
+                                ->numeric()
+                                ->minValue(0)
+                                ->default(70)
+                                ->required()
+                                ->columnSpan(1),
+
+                            TextInput::make('estimated_days')
+                                ->label('Est. Time')
+                                ->placeholder('e.g. 1-2 Days')
+                                ->default('2-3 Days')
+                                ->columnSpan(1),
+
+                            Toggle::make('enabled')
+                                ->label('Active')
+                                ->default(true)
+                                ->inline(false)
+                                ->columnSpan(1),
+                        ]),
                 ]),
         ]);
     }
@@ -1270,14 +1526,36 @@ class ManageSettings extends Page implements HasForms
     {
         return Tab::make('Tracking')->icon('heroicon-o-chart-bar')->schema([
             Section::make('Marketing & analytics pixels')
-                ->description('Enter your pixel/measurement IDs. Blank fields will not load any script.')
+                ->description('Enter your Pixel / Measurement IDs below, save changes, then click "Verify Pixels on Storefront" at top-right to see live diagnostics of PageView, ViewContent, AddToCart, InitiateCheckout, and Purchase events.')
                 ->icon('heroicon-o-chart-bar')
                 ->columns(2)
                 ->schema([
-                    TextInput::make('tracking_fb_pixel_id')->label('Facebook Pixel ID')->prefixIcon('heroicon-o-code-bracket')->placeholder('e.g. 123456789012345'),
-                    TextInput::make('tracking_ga_measurement_id')->label('Google Analytics 4 ID')->prefixIcon('heroicon-o-chart-pie')->placeholder('G-XXXXXXX'),
-                    TextInput::make('tracking_gtm_id')->label('Google Tag Manager ID')->prefixIcon('heroicon-o-tag')->placeholder('GTM-XXXXXX'),
-                    TextInput::make('tracking_tiktok_pixel_id')->label('TikTok Pixel ID')->prefixIcon('heroicon-o-video-camera')->placeholder('e.g. CXXXXXXXXXXXXXXX'),
+                    Placeholder::make('pixel_status_summary')
+                        ->label('Active Tracking Status')
+                        ->content(function ($get): HtmlString {
+                            $items = [
+                                'Facebook Pixel' => $get('tracking_fb_pixel_id'),
+                                'Google Analytics 4' => $get('tracking_ga_measurement_id'),
+                                'Google Tag Manager' => $get('tracking_gtm_id'),
+                                'TikTok Pixel' => $get('tracking_tiktok_pixel_id'),
+                            ];
+                            $badges = [];
+                            foreach ($items as $name => $val) {
+                                $active = filled($val);
+                                $bg = $active ? '#065f46' : '#1e293b';
+                                $fg = $active ? '#a7f3d0' : '#94a3b8';
+                                $status = $active ? 'ACTIVE ('.e((string) $val).')' : 'Not configured';
+                                $badges[] = "<span style=\"display:inline-block;padding:5px 10px;border-radius:8px;background:{$bg};color:{$fg};font-size:12px;font-weight:600;margin-right:8px;margin-bottom:6px;\">{$name}: {$status}</span>";
+                            }
+
+                            return new HtmlString('<div>'.implode('', $badges).'</div>');
+                        })
+                        ->columnSpanFull(),
+
+                    TextInput::make('tracking_fb_pixel_id')->label('Facebook Pixel ID')->prefixIcon('heroicon-o-code-bracket')->placeholder('e.g. 123456789012345')->live(onBlur: true),
+                    TextInput::make('tracking_ga_measurement_id')->label('Google Analytics 4 ID')->prefixIcon('heroicon-o-chart-pie')->placeholder('G-XXXXXXX')->live(onBlur: true),
+                    TextInput::make('tracking_gtm_id')->label('Google Tag Manager ID')->prefixIcon('heroicon-o-tag')->placeholder('GTM-XXXXXX')->live(onBlur: true),
+                    TextInput::make('tracking_tiktok_pixel_id')->label('TikTok Pixel ID')->prefixIcon('heroicon-o-video-camera')->placeholder('e.g. CXXXXXXXXXXXXXXX')->live(onBlur: true),
                 ]),
         ]);
     }
@@ -1286,30 +1564,66 @@ class ManageSettings extends Page implements HasForms
     {
         return Tab::make('Couriers')->icon('heroicon-o-paper-airplane')->schema([
             Section::make('Steadfast Courier')
-                ->description('API credentials from your Steadfast merchant portal for one-click parcel booking.')
+                ->description('Enter your API Key & Secret Key from portal.packzy.com, then click "Test Steadfast" in the top-right header to verify connection & balance. Includes 1-click Parcel Booking + Customer Fraud Check.')
                 ->icon('heroicon-o-truck')
                 ->columns(2)
                 ->schema([
                     TextInput::make('courier_steadfast_api_key')->label('API Key')->password()->revealable(),
                     TextInput::make('courier_steadfast_secret_key')->label('Secret Key')->password()->revealable(),
-                    TextInput::make('courier_steadfast_base_url')->label('Base URL')->prefixIcon('heroicon-o-globe-alt')->columnSpanFull(),
+                    TextInput::make('courier_steadfast_base_url')->label('Base URL')->prefixIcon('heroicon-o-globe-alt')->default('https://portal.packzy.com/api/v1')->columnSpanFull(),
                 ]),
             Section::make('Pathao Courier')
-                ->description('Hermes API credentials and default pickup/delivery parameters for Pathao.')
+                ->description('Enter your Pathao Hermes API credentials, click "Connect Pathao & Load Cities/Zones" in the top-right header to auto-load your Store, Default City & Default Zone dropdowns, then click Save changes.')
                 ->icon('heroicon-o-paper-airplane')
                 ->columns(2)
                 ->schema([
-                    TextInput::make('courier_pathao_base_url')->label('Base URL')->prefixIcon('heroicon-o-globe-alt')->columnSpanFull(),
+                    TextInput::make('courier_pathao_base_url')->label('Base URL')->prefixIcon('heroicon-o-globe-alt')->default('https://api-hermes.pathao.com')->columnSpanFull(),
                     TextInput::make('courier_pathao_client_id')->label('Client ID'),
-                    TextInput::make('courier_pathao_client_secret')->label('Client secret')->password()->revealable(),
-                    TextInput::make('courier_pathao_username')->label('Username / Email'),
+                    TextInput::make('courier_pathao_client_secret')->label('Client Secret')->password()->revealable(),
+                    TextInput::make('courier_pathao_username')->label('Username / Merchant Email'),
                     TextInput::make('courier_pathao_password')->label('Password')->password()->revealable(),
-                    TextInput::make('courier_pathao_store_id')->label('Store ID'),
-                    TextInput::make('courier_pathao_city_id')->label('Default city ID'),
-                    TextInput::make('courier_pathao_zone_id')->label('Default zone ID'),
+
+                    Select::make('courier_pathao_store_id')
+                        ->label('Pathao Store')
+                        ->options(function (): array {
+                            $stores = app(PathaoCourier::class)->storeOptions();
+                            $current = Setting::get('courier.pathao.store_id');
+                            if (filled($current) && ! isset($stores[(int) $current])) {
+                                $stores[(int) $current] = "Store ID: {$current}";
+                            }
+
+                            return $stores;
+                        })
+                        ->searchable()
+                        ->native(false)
+                        ->placeholder('Click "Connect Pathao & Load Cities/Zones" above to load stores')
+                        ->helperText('Or enter numeric Store ID if known — auto-populated when Pathao connects.'),
+
+                    Select::make('courier_pathao_city_id')
+                        ->label('Default Recipient City')
+                        ->options(fn (): array => app(PathaoCourier::class)->cityOptions())
+                        ->searchable()
+                        ->native(false)
+                        ->live()
+                        ->default(1)
+                        ->afterStateUpdated(fn ($set) => $set('courier_pathao_zone_id', null))
+                        ->helperText('Select default city (e.g. Dhaka = City ID 1).'),
+
+                    Select::make('courier_pathao_zone_id')
+                        ->label('Default Recipient Zone')
+                        ->options(function ($get): array {
+                            $cityId = (int) ($get('courier_pathao_city_id') ?: 1);
+
+                            return app(PathaoCourier::class)->zoneOptions($cityId);
+                        })
+                        ->searchable()
+                        ->native(false)
+                        ->default(1)
+                        ->helperText('Zones load automatically from Pathao for the selected City once API credentials are connected.'),
+
                     Select::make('courier_pathao_delivery_type')->label('Delivery type')->native(false)
-                        ->options([48 => 'Normal (48h)', 12 => 'On demand (12h)'])->default(48),
-                    TextInput::make('courier_pathao_default_weight')->label('Default weight (kg)')->suffix('kg')->numeric(),
+                        ->options([48 => 'Normal Delivery (48h)', 12 => 'On Demand / Express (12h)'])->default(48),
+                    TextInput::make('courier_pathao_default_weight')->label('Default weight (kg)')->suffix('kg')->numeric()->default(0.5),
                 ]),
         ]);
     }

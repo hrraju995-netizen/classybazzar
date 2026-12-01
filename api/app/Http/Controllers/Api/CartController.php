@@ -28,7 +28,7 @@ class CartController extends Controller
             'items.*.id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
             'items.*.variant_id' => ['nullable', 'integer', 'exists:product_variants,id'],
-            'shipping_area' => ['nullable', 'in:inside,outside'],
+            'shipping_area' => ['nullable', 'string', 'max:80'],
             'coupon_code' => ['nullable', 'string', 'max:40'],
         ]);
 

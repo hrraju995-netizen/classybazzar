@@ -88,7 +88,7 @@ class OrderInfolist
                                 TextEntry::make('address')->icon('heroicon-o-map-pin')->columnSpanFull(),
                                 TextEntry::make('shipping_area')
                                     ->label('Delivery area')
-                                    ->formatStateUsing(fn ($state) => $state === 'inside' ? 'Inside Dhaka' : 'Outside Dhaka'),
+                                    ->formatStateUsing(fn ($state) => \App\Services\CartService::shippingAreaLabel((string) $state)),
                                 TextEntry::make('note')->label('Customer note')->placeholder('None'),
                             ]),
 

@@ -111,6 +111,8 @@ class ProductsTable
 
                 TernaryFilter::make('is_active')->label('Published'),
                 TernaryFilter::make('is_featured')->label('Featured'),
+                TernaryFilter::make('is_best_selling')->label('Best Selling'),
+                TernaryFilter::make('is_featured_promo')->label('Featured Promo Banner'),
                 TernaryFilter::make('is_wholesale')->label('Wholesale'),
 
                 Filter::make('out_of_stock')

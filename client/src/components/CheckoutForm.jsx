@@ -13,6 +13,7 @@ import { useHydrated } from '@/hooks/useHydrated';
 import { placeOrder, validateCart } from '@/lib/api/orders';
 import { getStoredUser, isAuthenticated, me, updateProfile } from '@/lib/api/auth';
 import { getSettingsSafe } from '@/lib/api/misc';
+import { trackEvent } from '@/components/site/TrackingScripts';
 
 const CheckoutForm = ({ settings: initialSettings }) => {
   const { cart, shippingMethod, setShippingMethod, removeFromCart, updateQuantity, clearCart } = useCartStore();
@@ -79,8 +80,28 @@ const CheckoutForm = ({ settings: initialSettings }) => {
     upay: { enabled: false, title: 'Upay', number: '', type: 'Personal', instructions: '' },
   };
 
-  const enabledPaymentKeys = Object.keys(paymentMethods).filter((k) => paymentMethods[k]?.enabled !== false);
+  const enabledPaymentKeys = Object.keys(paymentMethods).filter((k) => Boolean(paymentMethods[k]?.enabled));
   const defaultMethod = enabledPaymentKeys.includes('cod') ? 'cod' : (enabledPaymentKeys[0] || 'cod');
+
+  const shippingMethods = Array.isArray(settings?.shipping?.methods) && settings.shipping.methods.length > 0
+    ? settings.shipping.methods
+    : [
+        { id: 'inside', name: 'Inside Dhaka', charge: Number(settings?.shipping?.inside) || 70, estimatedDays: '1-2 Days' },
+        { id: 'outside', name: 'Outside Dhaka', charge: Number(settings?.shipping?.outside) || 130, estimatedDays: '3-5 Days' },
+      ];
+
+  useEffect(() => {
+    if (shippingMethods.length > 0 && !shippingMethods.some((m) => m.id === shippingMethod)) {
+      setShippingMethod(shippingMethods[0].id);
+    }
+  }, [shippingMethods, shippingMethod, setShippingMethod]);
+
+  useEffect(() => {
+    if (cart.length > 0) {
+      const value = cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
+      trackEvent('InitiateCheckout', { value, currency: 'BDT', num_items: cart.length });
+    }
+  }, []);
 
   const [paymentMethod, setPaymentMethod] = useState(defaultMethod);
   const [paymentNumber, setPaymentNumber] = useState('');
@@ -119,11 +140,10 @@ const CheckoutForm = ({ settings: initialSettings }) => {
   );
 
   const subtotal = cart.reduce((total, item) => total + item.price * item.quantity, 0);
-  const shippingInside = Number(settings?.shipping?.inside) || 70;
-  const shippingOutside = Number(settings?.shipping?.outside) || 130;
   const shippingFreeAbove = Number(settings?.shipping?.freeAbove) || 0;
   const isFreeShipping = shippingFreeAbove > 0 && subtotal >= shippingFreeAbove;
-  const shippingCharge = isFreeShipping ? 0 : (shippingMethod === 'inside' ? shippingInside : shippingOutside);
+  const selectedZone = shippingMethods.find((m) => m.id === shippingMethod) || shippingMethods[0];
+  const shippingCharge = isFreeShipping ? 0 : Number(selectedZone?.charge ?? 70);
   const couponDiscount = appliedCoupon ? Math.min(subtotal, Number(appliedCoupon.discount || 0)) : 0;
   const totalCost = Math.max(0, subtotal + shippingCharge - couponDiscount);
 
@@ -260,6 +280,12 @@ const CheckoutForm = ({ settings: initialSettings }) => {
           }
         }
       }
+
+      trackEvent('Purchase', {
+        value: Number(result.order?.total || totalCost),
+        currency: 'BDT',
+        transaction_id: orderNumber,
+      });
 
       clearCart();
       toast.success(result.message || 'Order placed successfully!');
@@ -423,15 +449,29 @@ const CheckoutForm = ({ settings: initialSettings }) => {
               </span>
             )}
           </div>
-          <div className="flex flex-col gap-2">
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input type="radio" name="shipping" checked={shippingMethod === 'inside'} onChange={() => setShippingMethod('inside')} className="accent-[#DB4444]" />
-              <span>Inside Dhaka ({isFreeShipping ? 'FREE' : `BDT ${shippingInside}`})</span>
-            </label>
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input type="radio" name="shipping" checked={shippingMethod === 'outside'} onChange={() => setShippingMethod('outside')} className="accent-[#DB4444]" />
-              <span>Outside Dhaka ({isFreeShipping ? 'FREE' : `BDT ${shippingOutside}`})</span>
-            </label>
+          <div className="flex flex-col gap-2.5">
+            {shippingMethods.map((zone) => (
+              <label key={zone.id} className="flex items-center justify-between gap-2 text-sm cursor-pointer p-2 rounded-lg border border-gray-100 hover:bg-gray-50 transition-colors">
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="radio"
+                    name="shipping"
+                    checked={shippingMethod === zone.id}
+                    onChange={() => setShippingMethod(zone.id)}
+                    className="accent-[#DB4444]"
+                  />
+                  <div>
+                    <span className="font-medium text-gray-800">{zone.name}</span>
+                    {zone.estimatedDays && (
+                      <span className="text-xs text-gray-400 ml-1.5">({zone.estimatedDays})</span>
+                    )}
+                  </div>
+                </div>
+                <span className="font-semibold text-gray-900">
+                  {isFreeShipping ? 'FREE' : `BDT ${zone.charge}`}
+                </span>
+              </label>
+            ))}
           </div>
         </div>
 

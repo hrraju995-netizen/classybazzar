@@ -130,6 +130,77 @@ class CartService
         ];
     }
 
+    /**
+     * Return all configured shipping methods (in poisha), falling back to Inside / Outside Dhaka.
+     *
+     * @return array<int, array{id: string, name: string, charge: int, estimated_days: string, enabled: bool}>
+     */
+    public static function shippingMethods(): array
+    {
+        $raw = Setting::get('shipping.methods');
+        if (is_array($raw) && count($raw) > 0) {
+            $methods = [];
+            foreach ($raw as $idx => $m) {
+                if (! is_array($m) || ($m['enabled'] ?? true) === false) {
+                    continue;
+                }
+                $id = trim((string) ($m['id'] ?? ''));
+                $name = trim((string) ($m['name'] ?? ''));
+                if ($name === '') {
+                    continue;
+                }
+                if ($id === '') {
+                    $id = \Illuminate\Support\Str::slug($name) ?: 'zone-'.($idx + 1);
+                }
+                $methods[] = [
+                    'id' => $id,
+                    'name' => $name,
+                    'charge' => max(0, (int) ($m['charge'] ?? 0)), // stored in poisha
+                    'estimated_days' => trim((string) ($m['estimated_days'] ?? '2-4 Days')),
+                    'enabled' => true,
+                ];
+            }
+            if ($methods !== []) {
+                return $methods;
+            }
+        }
+
+        return [
+            [
+                'id' => 'inside',
+                'name' => 'Inside Dhaka',
+                'charge' => (int) Setting::get('shipping.inside_dhaka', 7000),
+                'estimated_days' => '1-2 Days',
+                'enabled' => true,
+            ],
+            [
+                'id' => 'outside',
+                'name' => 'Outside Dhaka',
+                'charge' => (int) Setting::get('shipping.outside_dhaka', 13000),
+                'estimated_days' => '3-5 Days',
+                'enabled' => true,
+            ],
+        ];
+    }
+
+    public static function shippingAreaLabel(?string $area): string
+    {
+        if (blank($area)) {
+            return 'Standard Delivery';
+        }
+        foreach (self::shippingMethods() as $m) {
+            if ($m['id'] === $area || mb_strtolower($m['name']) === mb_strtolower($area)) {
+                return $m['name'];
+            }
+        }
+
+        return match ($area) {
+            'inside' => 'Inside Dhaka',
+            'outside' => 'Outside Dhaka',
+            default => \Illuminate\Support\Str::headline($area),
+        };
+    }
+
     public function shippingCharge(string $area, int $subtotal): int
     {
         $freeThreshold = (int) Setting::get('shipping.free_above', 0);
@@ -138,9 +209,21 @@ class CartService
             return 0;
         }
 
-        return $area === 'outside'
-            ? (int) Setting::get('shipping.outside_dhaka', 13000)
-            : (int) Setting::get('shipping.inside_dhaka', 7000);
+        $methods = self::shippingMethods();
+        foreach ($methods as $m) {
+            if ($m['id'] === $area || mb_strtolower($m['name']) === mb_strtolower($area)) {
+                return $m['charge'];
+            }
+        }
+
+        if ($area === 'outside') {
+            return (int) Setting::get('shipping.outside_dhaka', 13000);
+        }
+        if ($area === 'inside') {
+            return (int) Setting::get('shipping.inside_dhaka', 7000);
+        }
+
+        return $methods[0]['charge'] ?? (int) Setting::get('shipping.inside_dhaka', 7000);
     }
 
     /**

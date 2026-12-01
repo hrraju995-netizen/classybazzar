@@ -5,6 +5,7 @@ import { useCartStore } from "@/store/useCartStore";
 import { toast } from "react-toastify";
 import { FiShoppingCart } from "react-icons/fi";
 import { useRouter } from "next/navigation";
+import { trackEvent } from "@/components/site/TrackingScripts";
 
 const AddToCartButton = ({ product, quantity = 1 }) => {
   const addToCart = useCartStore((state) => state.addToCart);
@@ -36,6 +37,12 @@ const AddToCartButton = ({ product, quantity = 1 }) => {
     for (let index = 0; index < quantity; index += 1) {
       addToCart(product);
     }
+    trackEvent("AddToCart", {
+      content_ids: [product.id],
+      content_name: product.title,
+      value: Number(product.price || 0) * quantity,
+      currency: "BDT",
+    });
     openCart();
     toast.success(`${product.title} added!`, { position: "top-center", autoClose: 1500 });
   };

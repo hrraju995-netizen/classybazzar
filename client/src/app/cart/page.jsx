@@ -12,14 +12,20 @@ import { IoBagCheckOutline, IoPricetagOutline } from 'react-icons/io5';
 import { GrCart } from 'react-icons/gr';
 import { useHydrated } from '@/hooks/useHydrated';
 import { validateCart } from '@/lib/api/orders';
+import { getSettingsSafe } from '@/lib/api/misc';
 import { toast } from 'react-toastify';
 
 const CartPage = () => {
   const { cart, removeFromCart, updateQuantity, shippingMethod, setShippingMethod } = useCartStore();
   const isMounted = useHydrated();
+  const [settings, setSettings] = useState(null);
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponLoading, setCouponLoading] = useState(false);
+
+  useEffect(() => {
+    getSettingsSafe().then(setSettings).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && cart.length > 0) {
@@ -43,8 +49,18 @@ const CartPage = () => {
   }, [cart.length]);
 
   if (!isMounted) return <div className="text-center py-10 font-sans">Loading cart...</div>;
+
+  const shippingMethods = Array.isArray(settings?.shipping?.methods) && settings.shipping.methods.length > 0
+    ? settings.shipping.methods
+    : [
+        { id: 'inside', name: 'Inside Dhaka', charge: Number(settings?.shipping?.inside) || 70 },
+        { id: 'outside', name: 'Outside Dhaka', charge: Number(settings?.shipping?.outside) || 130 },
+      ];
   const subtotal = cart.reduce((total, item) => total + item.price * item.quantity, 0);
-  const shippingCharge = shippingMethod === 'inside' ? 70 : 130;
+  const shippingFreeAbove = Number(settings?.shipping?.freeAbove) || 0;
+  const isFreeShipping = shippingFreeAbove > 0 && subtotal >= shippingFreeAbove;
+  const selectedZone = shippingMethods.find((m) => m.id === shippingMethod) || shippingMethods[0];
+  const shippingCharge = isFreeShipping ? 0 : Number(selectedZone?.charge ?? 70);
   const couponDiscount = appliedCoupon ? Math.min(subtotal, Number(appliedCoupon.discount || 0)) : 0;
   const totalCost = Math.max(0, subtotal + shippingCharge - couponDiscount);
 
@@ -263,26 +279,23 @@ const CartPage = () => {
                 <div className="border-b pb-3 mb-4 text-sm">
                   <span className="block mb-2 font-medium text-gray-700">Shipping Location:</span>
                   <div className="space-y-2.5 pl-1">
-                    <label className="flex items-center space-x-3 cursor-pointer group text-gray-600">
-                      <input
-                        type="radio"
-                        name="shipping"
-                        checked={shippingMethod === 'inside'}
-                        onChange={() => setShippingMethod('inside')}
-                        className="accent-[var(--color-primary)] w-4 h-4"
-                      />
-                      <span className="group-hover:text-black transition-colors">Inside Dhaka (৳70)</span>
-                    </label>
-                    <label className="flex items-center space-x-3 cursor-pointer group text-gray-600">
-                      <input
-                        type="radio"
-                        name="shipping"
-                        checked={shippingMethod === 'outside'}
-                        onChange={() => setShippingMethod('outside')}
-                        className="accent-[var(--color-primary)] w-4 h-4"
-                      />
-                      <span className="group-hover:text-black transition-colors">Outside Dhaka (৳130)</span>
-                    </label>
+                    {shippingMethods.map((zone) => (
+                      <label key={zone.id} className="flex items-center justify-between cursor-pointer group text-gray-600">
+                        <div className="flex items-center space-x-3">
+                          <input
+                            type="radio"
+                            name="shipping"
+                            checked={shippingMethod === zone.id}
+                            onChange={() => setShippingMethod(zone.id)}
+                            className="accent-[var(--color-primary)] w-4 h-4"
+                          />
+                          <span className="group-hover:text-black transition-colors">{zone.name}</span>
+                        </div>
+                        <span className="font-medium text-gray-800">
+                          {isFreeShipping ? 'FREE' : `৳${zone.charge}`}
+                        </span>
+                      </label>
+                    ))}
                   </div>
                 </div>
 

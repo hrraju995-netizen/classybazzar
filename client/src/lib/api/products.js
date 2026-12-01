@@ -44,6 +44,10 @@ export function getFeaturedProducts(limit = 12) {
   return getProducts({ featured: 1, limit });
 }
 
+export function getFeaturedPromoProducts(limit = 1) {
+  return getProducts({ featuredPromo: 1, limit });
+}
+
 export function getBestSellingProducts(limit = 12) {
   return getProducts({ sort: "best-selling", limit });
 }

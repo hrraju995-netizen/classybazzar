@@ -3,8 +3,11 @@
 namespace App\Filament\Resources\Orders\Tables;
 
 use App\Models\Order;
+use App\Models\Setting;
+use App\Services\CartService;
 use App\Services\Couriers\CourierException;
 use App\Services\Couriers\CourierManager;
+use App\Services\Couriers\PathaoCourier;
 use App\Services\OrderInvoicePdfService;
 use App\Services\OrderService;
 use App\Support\Media;
@@ -15,6 +18,7 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -25,6 +29,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\HtmlString;
 
 class OrdersTable
 {
@@ -80,7 +85,7 @@ class OrdersTable
                     ->label('Area')
                     ->badge()
                     ->color(fn ($state) => $state === 'inside' ? 'info' : 'warning')
-                    ->formatStateUsing(fn ($state) => $state === 'inside' ? 'Inside Dhaka' : 'Outside Dhaka')
+                    ->formatStateUsing(fn ($state) => CartService::shippingAreaLabel((string) $state))
                     ->toggleable(),
 
                 TextColumn::make('status')
@@ -135,25 +140,81 @@ class OrdersTable
                     ->color('info')
                     ->url(fn (Order $record): string => route('admin.orders.invoice-pdf', ['order' => $record])),
 
+                Action::make('fraudCheck')
+                    ->label('Fraud Check')
+                    ->icon('heroicon-o-shield-check')
+                    ->color('warning')
+                    ->modalHeading(fn (Order $record): string => 'Courier Fraud & Delivery Check — '.$record->phone)
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close')
+                    ->schema([
+                        Placeholder::make('fraud_report')
+                            ->hiddenLabel()
+                            ->content(fn (Order $record): HtmlString => self::renderFraudReportHtml(
+                                app(CourierManager::class)->fraudReport((string) $record->phone)
+                            )),
+                    ]),
+
                 Action::make('sendToCourier')
                     ->label('Send to courier')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('success')
                     ->visible(fn (Order $record) => blank($record->courier_consignment_id)
-                        && ! in_array($record->status, ['cancelled', 'returned', 'delivered'], true)
-                        && count(app(CourierManager::class)->available()) > 0)
+                        && ! in_array($record->status, ['cancelled', 'returned', 'delivered'], true))
                     ->schema([
                         Select::make('courier')
                             ->label('Courier')
-                            ->options(fn () => app(CourierManager::class)->available())
+                            ->options(function () {
+                                $available = app(CourierManager::class)->available();
+
+                                return count($available) > 0
+                                    ? $available
+                                    : [
+                                        'steadfast' => 'Steadfast (configure API key in Site Settings -> Courier API)',
+                                        'pathao' => 'Pathao (configure API key in Site Settings -> Courier API)',
+                                    ];
+                            })
+                            ->live()
+                            ->native(false)
                             ->required(),
+
+                        Select::make('city_id')
+                            ->label('Pathao Recipient City')
+                            ->options(fn () => app(PathaoCourier::class)->cityOptions())
+                            ->default(fn () => (int) (Setting::get('courier.pathao.city_id') ?: 1))
+                            ->searchable()
+                            ->native(false)
+                            ->live()
+                            ->afterStateUpdated(fn ($set) => $set('zone_id', null))
+                            ->visible(fn ($get) => $get('courier') === 'pathao'),
+
+                        Select::make('zone_id')
+                            ->label('Pathao Recipient Zone')
+                            ->options(fn ($get) => app(PathaoCourier::class)->zoneOptions((int) ($get('city_id') ?: 1)))
+                            ->default(fn () => (int) (Setting::get('courier.pathao.zone_id') ?: 1))
+                            ->searchable()
+                            ->native(false)
+                            ->visible(fn ($get) => $get('courier') === 'pathao'),
                     ])
-                    ->requiresConfirmation()
-                    ->modalDescription('A consignment will be created and the order marked as in transit.')
+                    ->modalDescription('A consignment will be created and the order marked as In Transit.')
                     ->action(function (Order $record, array $data, CourierManager $couriers) {
+                        $available = $couriers->available();
+                        if (! isset($available[$data['courier']])) {
+                            Notification::make()->danger()
+                                ->title(ucfirst($data['courier']).' is not configured yet')
+                                ->body('Go to Site Settings -> Courier API and save your '.ucfirst($data['courier']).' credentials first.')
+                                ->persistent()
+                                ->send();
+
+                            return;
+                        }
+
                         try {
-                            $result = $couriers->send($record, $data['courier']);
-                        } catch (CourierException $e) {
+                            $result = $couriers->send($record, $data['courier'], [
+                                'city_id' => $data['city_id'] ?? null,
+                                'zone_id' => $data['zone_id'] ?? null,
+                            ]);
+                        } catch (CourierException|\Throwable $e) {
                             Notification::make()->danger()
                                 ->title('Could not create the consignment')
                                 ->body($e->getMessage())
@@ -344,5 +405,82 @@ class OrdersTable
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $report
+     */
+    public static function renderFraudReportHtml(array $report): HtmlString
+    {
+        $summary = $report['summary'] ?? [];
+        $store = $report['store'] ?? [];
+        $sf = $report['steadfast'] ?? [];
+        $pt = $report['pathao'] ?? [];
+
+        $rateText = $summary['success_rate'] !== null ? $summary['success_rate'].'%' : 'N/A';
+        $riskColor = e((string) ($summary['risk_color'] ?? '#64748b'));
+        $riskLabel = e((string) ($summary['risk_label'] ?? 'Unknown'));
+
+        $sfNote = ! ($sf['configured'] ?? false)
+            ? '<span style="color:#94a3b8;font-size:11px;">(API key not set)</span>'
+            : (! ($sf['ok'] ?? false) ? '<span style="color:#f87171;font-size:11px;">('.e((string) ($sf['message'] ?? 'Error')).')</span>' : '');
+
+        $ptNote = ! ($pt['configured'] ?? false)
+            ? '<span style="color:#94a3b8;font-size:11px;">(API key not set)</span>'
+            : (! ($pt['ok'] ?? false) ? '<span style="color:#f87171;font-size:11px;">('.e((string) ($pt['message'] ?? 'Error')).')</span>' : '');
+
+        $html = <<<HTML
+        <div style="font-size:13px;line-height:1.5;">
+            <div style="padding:12px 16px;border-radius:10px;background:{$riskColor}22;border:1px solid {$riskColor};margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;">
+                <div>
+                    <div style="font-size:11px;opacity:0.8;text-transform:uppercase;letter-spacing:0.05em;">Overall Assessment</div>
+                    <div style="font-weight:700;font-size:15px;color:{$riskColor};">{$riskLabel}</div>
+                </div>
+                <div style="text-align:right;">
+                    <div style="font-size:11px;opacity:0.8;">Delivery Success Rate</div>
+                    <div style="font-weight:800;font-size:20px;">{$rateText}</div>
+                </div>
+            </div>
+
+            <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                <thead>
+                    <tr style="border-bottom:1px solid rgba(148,163,184,0.25);text-align:left;">
+                        <th style="padding:8px 6px;">Source</th>
+                        <th style="padding:8px 6px;text-align:center;">Total</th>
+                        <th style="padding:8px 6px;text-align:center;color:#22c55e;">Delivered</th>
+                        <th style="padding:8px 6px;text-align:center;color:#ef4444;">Cancelled</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr style="border-bottom:1px solid rgba(148,163,184,0.15);">
+                        <td style="padding:8px 6px;font-weight:600;">Store History (Classy Bazar)</td>
+                        <td style="padding:8px 6px;text-align:center;">{$store['total']}</td>
+                        <td style="padding:8px 6px;text-align:center;color:#22c55e;font-weight:600;">{$store['delivered']}</td>
+                        <td style="padding:8px 6px;text-align:center;color:#ef4444;font-weight:600;">{$store['cancelled']}</td>
+                    </tr>
+                    <tr style="border-bottom:1px solid rgba(148,163,184,0.15);">
+                        <td style="padding:8px 6px;font-weight:600;">Steadfast Courier {$sfNote}</td>
+                        <td style="padding:8px 6px;text-align:center;">{$sf['total']}</td>
+                        <td style="padding:8px 6px;text-align:center;color:#22c55e;font-weight:600;">{$sf['delivered']}</td>
+                        <td style="padding:8px 6px;text-align:center;color:#ef4444;font-weight:600;">{$sf['cancelled']}</td>
+                    </tr>
+                    <tr style="border-bottom:1px solid rgba(148,163,184,0.15);">
+                        <td style="padding:8px 6px;font-weight:600;">Pathao Courier {$ptNote}</td>
+                        <td style="padding:8px 6px;text-align:center;">{$pt['total']}</td>
+                        <td style="padding:8px 6px;text-align:center;color:#22c55e;font-weight:600;">{$pt['delivered']}</td>
+                        <td style="padding:8px 6px;text-align:center;color:#ef4444;font-weight:600;">{$pt['cancelled']}</td>
+                    </tr>
+                    <tr style="font-weight:700;">
+                        <td style="padding:10px 6px;">Combined Total</td>
+                        <td style="padding:10px 6px;text-align:center;">{$summary['total']}</td>
+                        <td style="padding:10px 6px;text-align:center;color:#22c55e;">{$summary['delivered']}</td>
+                        <td style="padding:10px 6px;text-align:center;color:#ef4444;">{$summary['cancelled']}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        HTML;
+
+        return new HtmlString($html);
     }
 }

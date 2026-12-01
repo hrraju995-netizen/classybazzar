@@ -7,6 +7,7 @@ use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use App\Models\Menu;
 use App\Models\Setting;
+use App\Services\CartService;
 use App\Support\Media;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
@@ -90,6 +91,7 @@ class SettingController extends Controller
                 'whatsapp' => Setting::get('contact.whatsapp', '8801793293600'),
                 'messenger' => Setting::get('contact.messenger', 'amarClassyBazar'),
                 'showFloatingChat' => (bool) Setting::get('contact.show_floating_chat', true),
+                'chatButtons' => $this->chatButtons(),
             ],
 
             'currency' => Setting::get('site.currency', 'BDT'),
@@ -99,6 +101,12 @@ class SettingController extends Controller
                 'inside' => Money::toTaka((int) Setting::get('shipping.inside_dhaka', 7000)),
                 'outside' => Money::toTaka((int) Setting::get('shipping.outside_dhaka', 13000)),
                 'freeAbove' => Money::toTaka((int) Setting::get('shipping.free_above', 0)),
+                'methods' => collect(CartService::shippingMethods())->map(fn (array $m) => [
+                    'id' => $m['id'],
+                    'name' => $m['name'],
+                    'charge' => Money::toTaka((int) $m['charge']),
+                    'estimatedDays' => $m['estimated_days'],
+                ])->values()->all(),
             ],
 
             'paymentMethods' => [
@@ -276,6 +284,46 @@ class SettingController extends Controller
             ['type' => 'featured', 'enabled' => true, 'eyebrow' => 'Featured', 'title' => 'New Arrival', 'limit' => 4],
             ['type' => 'support', 'enabled' => true, 'eyebrow' => '', 'title' => '', 'limit' => 3],
         ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    protected function chatButtons(): array
+    {
+        $saved = Setting::get('contact.chat_buttons');
+        if (is_array($saved) && count($saved) > 0) {
+            return collect($saved)
+                ->filter(fn ($b) => is_array($b) && ($b['enabled'] ?? true) && filled($b['value'] ?? null))
+                ->map(fn (array $b) => [
+                    'platform' => $b['platform'] ?? 'custom',
+                    'label' => $b['label'] ?? ucfirst((string) ($b['platform'] ?? 'Chat')),
+                    'value' => trim((string) $b['value']),
+                ])
+                ->values()
+                ->all();
+        }
+
+        return array_values(array_filter([
+            filled(Setting::get('contact.whatsapp', '8801793293600')) ? [
+                'platform' => 'whatsapp',
+                'label' => 'WhatsApp',
+                'value' => (string) Setting::get('contact.whatsapp', '8801793293600'),
+            ] : null,
+            filled(Setting::get('contact.messenger', 'amarClassyBazar')) ? [
+                'platform' => 'messenger',
+                'label' => 'Messenger',
+                'value' => (string) Setting::get('contact.messenger', 'amarClassyBazar'),
+            ] : null,
+            filled(Setting::get('contact.phone', '+8801793293600')) ? [
+                'platform' => 'phone',
+                'label' => 'Call Us',
+                'value' => (string) Setting::get('contact.phone', '+8801793293600'),
+            ] : null,
+            filled(Setting::get('contact.email', 'support@classybazar.com')) ? [
+                'platform' => 'email',
+                'label' => 'Email Us',
+                'value' => (string) Setting::get('contact.email', 'support@classybazar.com'),
+            ] : null,
+        ]));
     }
 
     /** @return array<int, array{title: string, description: string}> */

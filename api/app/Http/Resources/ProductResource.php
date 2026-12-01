@@ -71,6 +71,11 @@ class ProductResource extends JsonResource
             }),
 
             'isFeatured' => (bool) $this->is_featured,
+            'isBestSelling' => (bool) $this->is_best_selling,
+            'isFeaturedPromo' => (bool) $this->is_featured_promo,
+            'featuredPromoEndsAt' => $this->featured_promo_ends_at && $this->featured_promo_ends_at->isFuture()
+                ? $this->featured_promo_ends_at->toIso8601String()
+                : null,
             'isFlashSale' => $this->isFlashSaleLive(),
             'flashSaleEndsAt' => $this->flash_sale_ends_at?->toIso8601String(),
 

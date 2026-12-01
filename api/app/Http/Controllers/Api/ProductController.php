@@ -28,6 +28,8 @@ class ProductController extends Controller
             'minPrice' => ['nullable', 'numeric', 'min:0'],
             'maxPrice' => ['nullable', 'numeric', 'min:0'],
             'featured' => ['nullable', 'boolean'],
+            'featuredPromo' => ['nullable', 'boolean'],
+            'bestSelling' => ['nullable', 'boolean'],
             'flashSale' => ['nullable', 'boolean'],
         ]);
 
@@ -67,6 +69,14 @@ class ProductController extends Controller
             $query->where('is_featured', true);
         }
 
+        if ($request->boolean('featuredPromo')) {
+            $query->where('is_featured_promo', true);
+        }
+
+        if ($request->boolean('bestSelling')) {
+            $query->where('is_best_selling', true);
+        }
+
         if ($request->boolean('flashSale')) {
             $query->where('is_flash_sale', true)
                 ->where(fn ($q) => $q->whereNull('flash_sale_ends_at')->orWhere('flash_sale_ends_at', '>', now()));
@@ -76,7 +86,7 @@ class ProductController extends Controller
             'low-high' => $query->orderByRaw('price * (1 - discount_percentage / 100.0) ASC'),
             'high-low' => $query->orderByRaw('price * (1 - discount_percentage / 100.0) DESC'),
             'popularity' => $query->orderByDesc('rating'),
-            'best-selling' => $query->orderByDesc('sold_count'),
+            'best-selling' => $query->orderByDesc('is_best_selling')->orderByDesc('sold_count')->orderByDesc('id'),
             'latest' => $query->orderByDesc('created_at'),
             default => $query->orderByDesc('id'),
         };

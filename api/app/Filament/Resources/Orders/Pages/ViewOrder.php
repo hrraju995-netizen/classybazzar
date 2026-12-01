@@ -3,13 +3,17 @@
 namespace App\Filament\Resources\Orders\Pages;
 
 use App\Filament\Resources\Orders\OrderResource;
+use App\Filament\Resources\Orders\Tables\OrdersTable;
 use App\Models\Order;
+use App\Services\Couriers\CourierManager;
 use App\Services\OrderService;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Support\HtmlString;
 
 class ViewOrder extends ViewRecord
 {
@@ -30,6 +34,21 @@ class ViewOrder extends ViewRecord
                 ->color('gray')
                 ->url(fn (Order $record): string => route('admin.orders.invoice-pdf', ['order' => $record, 'inline' => 1]))
                 ->openUrlInNewTab(),
+
+            Action::make('fraudCheck')
+                ->label('Fraud Check')
+                ->icon('heroicon-o-shield-check')
+                ->color('warning')
+                ->modalHeading(fn (Order $record): string => 'Courier Fraud & Delivery Check — '.$record->phone)
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Close')
+                ->schema([
+                    Placeholder::make('fraud_report')
+                        ->hiddenLabel()
+                        ->content(fn (Order $record): HtmlString => OrdersTable::renderFraudReportHtml(
+                            app(CourierManager::class)->fraudReport((string) $record->phone)
+                        )),
+                ]),
 
             Action::make('updateStatus')
                 ->label('Update status')

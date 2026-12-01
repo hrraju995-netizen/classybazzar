@@ -1,12 +1,72 @@
+"use client";
+
 import Script from "next/script";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 
 /**
- * Marketing pixels, each rendered only when its id is configured in the
- * admin panel. An empty id means the script is never loaded at all, rather
- * than loaded with a broken id.
+ * Fire a cross-platform e-commerce marketing event (FB Pixel, GA4, GTM, TikTok).
  */
+export function trackEvent(eventName, payload = {}) {
+  if (typeof window === "undefined") return;
+
+  try {
+    if (typeof window.fbq === "function") {
+      window.fbq("track", eventName, payload);
+    }
+    if (typeof window.gtag === "function") {
+      window.gtag("event", eventName, payload);
+    }
+    if (Array.isArray(window.dataLayer)) {
+      window.dataLayer.push({ event: eventName, ...payload });
+    }
+    if (window.ttq && typeof window.ttq.track === "function") {
+      window.ttq.track(eventName, payload);
+    }
+    window.dispatchEvent(
+      new CustomEvent("classybazar-pixel-event", {
+        detail: { eventName, payload, time: new Date().toLocaleTimeString() },
+      })
+    );
+  } catch {
+    // Ignore ad-blocker interruptions
+  }
+}
+
 const TrackingScripts = ({ tracking = {} }) => {
   const { fbPixelId, gaMeasurementId, gtmId, tiktokPixelId } = tracking;
+  const pathname = usePathname();
+  const [testMode, setTestMode] = useState(false);
+  const [eventLogs, setEventLogs] = useState([]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("pixel_test") === "1") {
+      window.sessionStorage.setItem("classybazar_pixel_test", "1");
+      setTestMode(true);
+    } else if (window.sessionStorage.getItem("classybazar_pixel_test") === "1") {
+      setTestMode(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handler = (e) => {
+      if (e?.detail) {
+        setEventLogs((prev) => [e.detail, ...prev].slice(0, 8));
+      }
+    };
+    window.addEventListener("classybazar-pixel-event", handler);
+    return () => window.removeEventListener("classybazar-pixel-event", handler);
+  }, []);
+
+  // Track SPA PageView on route changes
+  useEffect(() => {
+    if (!pathname) return;
+    trackEvent("PageView", { page_path: pathname });
+  }, [pathname]);
+
+  const configuredCount = [fbPixelId, gaMeasurementId, gtmId, tiktokPixelId].filter(Boolean).length;
 
   return (
     <>
@@ -74,6 +134,79 @@ var a=document.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)}
 ttq.load('${tiktokPixelId}');ttq.page();
 }(window, document, 'ttq');`}
         </Script>
+      )}
+
+      {/* Admin Live Pixel Diagnostics Overlay (?pixel_test=1) */}
+      {testMode && (
+        <div className="fixed bottom-4 left-4 z-[99999] w-[320px] max-w-[90vw] rounded-2xl bg-slate-900 text-white p-4 shadow-2xl border border-slate-700 font-poppins text-xs">
+          <div className="flex items-center justify-between border-b border-slate-700 pb-2 mb-2.5">
+            <span className="font-bold text-orange-400">Pixel & Tracking Diagnostics</span>
+            <button
+              type="button"
+              onClick={() => {
+                window.sessionStorage.removeItem("classybazar_pixel_test");
+                setTestMode(false);
+              }}
+              className="text-slate-400 hover:text-white cursor-pointer px-1.5"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="space-y-1 mb-3">
+            <div className="flex justify-between">
+              <span className="text-slate-400">Facebook Pixel:</span>
+              <span className={fbPixelId ? "text-emerald-400 font-semibold" : "text-slate-500"}>
+                {fbPixelId || "Not set"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">GA4 ID:</span>
+              <span className={gaMeasurementId ? "text-emerald-400 font-semibold" : "text-slate-500"}>
+                {gaMeasurementId || "Not set"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">GTM ID:</span>
+              <span className={gtmId ? "text-emerald-400 font-semibold" : "text-slate-500"}>
+                {gtmId || "Not set"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">TikTok Pixel:</span>
+              <span className={tiktokPixelId ? "text-emerald-400 font-semibold" : "text-slate-500"}>
+                {tiktokPixelId || "Not set"}
+              </span>
+            </div>
+          </div>
+
+          {configuredCount === 0 && (
+            <p className="text-[11px] text-amber-300 bg-amber-950/60 border border-amber-700/50 rounded-lg p-2 mb-2.5">
+              No Pixel IDs entered yet. Add your FB Pixel / GA4 / GTM / TikTok ID in Admin → Pixels & Tracking.
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={() => trackEvent("TestEvent", { source: "admin_diagnostic", value: 100, currency: "BDT" })}
+            className="w-full py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-semibold cursor-pointer mb-2"
+          >
+            Fire Test Event
+          </button>
+
+          <div className="max-h-28 overflow-y-auto space-y-1 bg-slate-950/80 rounded-lg p-2 border border-slate-800">
+            {eventLogs.length === 0 ? (
+              <span className="text-slate-500">Waiting for events...</span>
+            ) : (
+              eventLogs.map((ev, idx) => (
+                <div key={idx} className="flex justify-between text-[11px]">
+                  <span className="text-emerald-300 font-medium">{ev.eventName}</span>
+                  <span className="text-slate-500">{ev.time}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
       )}
     </>
   );

@@ -541,8 +541,23 @@ class ProductForm
                                         ->helperText('Unpublished products disappear from the storefront but stay on past orders.'),
 
                                     Toggle::make('is_featured')
-                                        ->label('Featured')
-                                        ->helperText('Shows in the "Our Products" section.'),
+                                        ->label('Featured (Explore Our Products)')
+                                        ->helperText('Shows in the "Explore Our Products" section.'),
+
+                                    Toggle::make('is_best_selling')
+                                        ->label('Best Selling Product')
+                                        ->helperText('Pin this product inside the "Best Selling Products" section on the homepage.'),
+
+                                    Toggle::make('is_featured_promo')
+                                        ->label('Featured Promotion Banner')
+                                        ->helperText('Highlight this product in the large dark "Featured Offer" banner on the homepage.')
+                                        ->live(),
+
+                                    DateTimePicker::make('featured_promo_ends_at')
+                                        ->label('Featured Promotion Date & Time (Optional)')
+                                        ->native(false)
+                                        ->visible(fn ($get) => (bool) $get('is_featured_promo'))
+                                        ->helperText('Optional: Set end date & time to show countdown timer. Leave blank to hide the timer completely.'),
 
                                     Toggle::make('is_flash_sale')
                                         ->label('Flash sale')

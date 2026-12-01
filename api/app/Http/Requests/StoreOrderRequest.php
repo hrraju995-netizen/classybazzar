@@ -19,7 +19,7 @@ class StoreOrderRequest extends FormRequest
             'phone' => ['required', 'string', 'regex:/^01[3-9]\d{8}$/'],
             'email' => ['nullable', 'email', 'max:180'],
             'address' => ['required', 'string', 'max:500'],
-            'shipping_area' => ['required', Rule::in(['inside', 'outside'])],
+            'shipping_area' => ['required', 'string', 'max:80'],
             'payment_method' => ['nullable', 'string', 'max:50'],
             'payment_number' => ['nullable', 'string', 'max:50'],
             'transaction_id' => ['nullable', 'string', 'max:100'],

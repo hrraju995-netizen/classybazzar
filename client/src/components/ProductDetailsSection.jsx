@@ -12,6 +12,7 @@ import AddToCartButton from './AddToCartButton';
 import { toast } from 'react-toastify';
 import { useHydrated } from '@/hooks/useHydrated';
 import { getCartUnitPrice, getWholesaleMinQuantity, hasWholesaleOffer, isWholesaleCartItem } from '@/lib/pricing';
+import { trackEvent } from '@/components/site/TrackingScripts';
 
 const normalizedOptionKey = (value) => String(value || '').trim().toLocaleLowerCase();
 
@@ -40,6 +41,17 @@ const ProductDetailsSection = ({ product }) => {
   const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
 
   const isProductInWishlist = wishlist.some((item) => item.id === product?.id);
+
+  useEffect(() => {
+    if (product?.id) {
+      trackEvent('ViewContent', {
+        content_ids: [product.id],
+        content_name: product.title,
+        value: Number(product.price || 0),
+        currency: 'BDT',
+      });
+    }
+  }, [product?.id]);
 
   useEffect(() => {
     if (isOpenPopup) {
