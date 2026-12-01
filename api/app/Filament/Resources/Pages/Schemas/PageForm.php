@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Pages\Schemas;
 
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -10,6 +11,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Str;
 
 class PageForm
 {
@@ -22,28 +24,61 @@ class PageForm
                     ->schema([
                         Group::make([
                             Section::make('Page content')
-                                ->description('Create or edit informational pages such as About Us, Privacy Policy, or Terms.')
+                                ->description('Create or edit informational pages such as About Us, Privacy Policy, FAQ, or Terms.')
                                 ->icon('heroicon-o-document-text')
                                 ->columns(2)
                                 ->schema([
                                     TextInput::make('title')
                                         ->label('Page title')
-                                        ->placeholder('e.g. Return & Refund Policy')
+                                        ->placeholder('e.g. Frequently Asked Questions')
                                         ->prefixIcon('heroicon-o-document')
                                         ->required()
-                                        ->maxLength(200),
+                                        ->maxLength(200)
+                                        ->live(onBlur: true)
+                                        ->afterStateUpdated(function ($state, $get, $set): void {
+                                            if (blank($get('slug')) && filled($state)) {
+                                                $set('slug', Str::slug((string) $state));
+                                            }
+                                        }),
 
                                     TextInput::make('slug')
                                         ->label('URL Slug')
                                         ->placeholder('auto-generated-from-title')
                                         ->prefixIcon('heroicon-o-link')
                                         ->maxLength(220)
+                                        ->live(onBlur: true)
                                         ->unique(ignoreRecord: true)
                                         ->helperText('Leave blank to build it from the title. The page will live at /<slug>.'),
 
                                     RichEditor::make('content')
-                                        ->label('Body content')
+                                        ->label('Intro / Body content (optional if using FAQ Accordion below)')
                                         ->columnSpanFull(),
+                                ]),
+
+                            Section::make('Interactive FAQ Accordion (Click Question to Expand Answer)')
+                                ->description('Add Question & Answer pairs below. Visitors can click any question to smoothly open/close its answer on the storefront.')
+                                ->icon('heroicon-o-question-mark-circle')
+                                ->schema([
+                                    Repeater::make('faqs')
+                                        ->hiddenLabel()
+                                        ->reorderable()
+                                        ->collapsible()
+                                        ->defaultItems(0)
+                                        ->addActionLabel('Add FAQ Question & Answer')
+                                        ->itemLabel(fn (array $state): string => (string) ($state['question'] ?? 'New Question'))
+                                        ->schema([
+                                            TextInput::make('question')
+                                                ->label('Question')
+                                                ->placeholder('e.g. How long does delivery take inside & outside Dhaka?')
+                                                ->required()
+                                                ->maxLength(300),
+
+                                            Textarea::make('answer')
+                                                ->label('Answer')
+                                                ->placeholder('Write the detailed answer shown when the customer clicks this question...')
+                                                ->rows(3)
+                                                ->required(),
+                                        ]),
                                 ]),
                         ])->columnSpan(['xl' => 2]),
 

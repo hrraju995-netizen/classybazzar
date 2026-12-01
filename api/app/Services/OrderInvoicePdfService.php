@@ -17,7 +17,7 @@ class OrderInvoicePdfService
     {
         $secret = (string) config('app.key', 'classybazar-invoice-secret');
 
-        return substr(hash_hmac('sha256', strtolower($order->order_number).'|'.$order->phone, $secret), 0, 32);
+        return substr(hash_hmac('sha256', strtolower($order->order_number) . '|' . $order->phone, $secret), 0, 32);
     }
 
     /**
@@ -48,7 +48,7 @@ class OrderInvoicePdfService
      */
     public function signedDownloadUrl(Order $order): string
     {
-        return url('/api/orders/'.urlencode($order->order_number).'/invoice?token='.$this->makeToken($order));
+        return url('/api/orders/' . urlencode($order->order_number) . '/invoice?token=' . $this->makeToken($order));
     }
 
     /**
@@ -57,7 +57,7 @@ class OrderInvoicePdfService
     public function generateAndStore(Order $order): string
     {
         $pdfBinary = $this->renderPdf($order);
-        $path = 'invoices/Invoice-'.$order->order_number.'.pdf';
+        $path = 'invoices/Invoice-' . $order->order_number . '.pdf';
 
         Storage::disk('public')->put($path, $pdfBinary);
 
@@ -65,25 +65,57 @@ class OrderInvoicePdfService
     }
 
     /**
-     * Return an HTTP response that downloads (or previews inline) the order invoice PDF.
+     * Return an HTTP response that renders (and optionally auto-downloads) the UTF-8 Bengali/English order invoice.
      */
     public function response(Order $order, bool $inline = false): Response
     {
-        $pdfBinary = $this->renderPdf($order);
-        $filename = 'Invoice-'.$order->order_number.'.pdf';
-        $disposition = ($inline ? 'inline' : 'attachment').'; filename="'.$filename.'"';
+        $order->loadMissing(['items']);
+        $filename = 'Invoice-' . $order->order_number . '.pdf';
 
-        // Also keep stored copy fresh
-        try {
-            Storage::disk('public')->put('invoices/'.$filename, $pdfBinary);
-        } catch (\Throwable) {
-            // Ignore disk write failure and still stream the PDF to the user
-        }
+        $html = view('invoices.order-invoice', [
+            'orders' => collect([$order]),
+            'documentTitle' => 'Invoice #' . $order->order_number,
+            'filename' => $filename,
+            'autoDownload' => !$inline,
+            'siteName' => (string) Setting::get('site.name', 'Classybazar'),
+            'siteTagline' => (string) Setting::get('site.tagline', 'Gadgets & Accessories Store'),
+            'supportPhone' => (string) Setting::get('contact.phone', ''),
+            'supportEmail' => (string) Setting::get('contact.email', ''),
+            'supportAddress' => (string) Setting::get('contact.address', 'Dhaka, Bangladesh'),
+        ])->render();
 
-        return new Response($pdfBinary, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => $disposition,
-            'Content-Length' => (string) strlen($pdfBinary),
+        return new Response($html, 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+        ]);
+    }
+
+    /**
+     * Return an HTTP response containing multiple orders' UTF-8 Bengali/English invoices for bulk PDF download or print.
+     *
+     * @param  iterable<int, Order>  $orders
+     */
+    public function multiResponse(iterable $orders, bool $inline = false): Response
+    {
+        $collection = collect($orders)->filter(fn($o) => $o instanceof Order)->values();
+        $collection->each->loadMissing(['items']);
+
+        $filename = 'Invoices-' . now()->format('Ymd-His') . '-(' . $collection->count() . ').pdf';
+
+        $html = view('invoices.order-invoice', [
+            'orders' => $collection,
+            'documentTitle' => 'Bulk Order Invoices (' . $collection->count() . ')',
+            'filename' => $filename,
+            'autoDownload' => !$inline,
+            'siteName' => (string) Setting::get('site.name', 'Classybazar'),
+            'siteTagline' => (string) Setting::get('site.tagline', 'Gadgets & Accessories Store'),
+            'supportPhone' => (string) Setting::get('contact.phone', ''),
+            'supportEmail' => (string) Setting::get('contact.email', ''),
+            'supportAddress' => (string) Setting::get('contact.address', 'Dhaka, Bangladesh'),
+        ])->render();
+
+        return new Response($html, 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
             'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
         ]);
     }
@@ -158,10 +190,10 @@ class OrderInvoicePdfService
 
         // Right side of header: INVOICE title & Order #
         $ops[] = $this->textRight($marginR - 18, 786, 'ORDER INVOICE', 'F2', 16, [0.95, 0.55, 0.25]);
-        $ops[] = $this->textRight($marginR - 18, 768, 'Order #: '.$this->cleanText($order->order_number), 'F2', 11, [1.0, 1.0, 1.0]);
+        $ops[] = $this->textRight($marginR - 18, 768, 'Order #: ' . $this->cleanText($order->order_number), 'F2', 11, [1.0, 1.0, 1.0]);
         $placedDate = $order->created_at ? $order->created_at->format('d M Y, h:i A') : now()->format('d M Y, h:i A');
-        $ops[] = $this->textRight($marginR - 18, 753, 'Date: '.$placedDate, 'F1', 8.5, [0.80, 0.84, 0.90]);
-        $ops[] = $this->textRight($marginR - 18, 740, 'Status: '.strtoupper($this->cleanText($order->statusLabel())), 'F2', 8.5, [0.30, 0.85, 0.50]);
+        $ops[] = $this->textRight($marginR - 18, 753, 'Date: ' . $placedDate, 'F1', 8.5, [0.80, 0.84, 0.90]);
+        $ops[] = $this->textRight($marginR - 18, 740, 'Status: ' . strtoupper($this->cleanText($order->statusLabel())), 'F2', 8.5, [0.30, 0.85, 0.50]);
 
         // 3. Two-column Customer & Order Info boxes (y: 612 to 716)
         $boxTop = 716.0;
@@ -176,12 +208,12 @@ class OrderInvoicePdfService
         $ops[] = $this->text($marginL + 12, $boxTop - 15, 'BILLING & DELIVERY DETAILS', 'F2', 8.5, [0.92, 0.43, 0.11]);
 
         $ops[] = $this->text($marginL + 12, $boxTop - 34, $this->truncate($this->cleanText($order->customer_name), 38), 'F2', 11, [0.07, 0.09, 0.15]);
-        $ops[] = $this->text($marginL + 12, $boxTop - 49, 'Phone: '.$this->cleanText($order->phone), 'F1', 9.5, [0.22, 0.25, 0.32]);
+        $ops[] = $this->text($marginL + 12, $boxTop - 49, 'Phone: ' . $this->cleanText($order->phone), 'F1', 9.5, [0.22, 0.25, 0.32]);
 
-        $emailLine = filled($order->email) ? 'Email: '.$this->cleanText((string) $order->email) : 'Zone: '.($order->shipping_area === 'inside' ? 'Inside Dhaka' : 'Outside Dhaka');
+        $emailLine = filled($order->email) ? 'Email: ' . $this->cleanText((string) $order->email) : 'Zone: ' . ($order->shipping_area === 'inside' ? 'Inside Dhaka' : 'Outside Dhaka');
         $ops[] = $this->text($marginL + 12, $boxTop - 63, $this->truncate($emailLine, 42), 'F1', 9.0, [0.22, 0.25, 0.32]);
 
-        $addressLines = $this->wrapText('Address: '.$this->cleanText($order->address), 42, 2);
+        $addressLines = $this->wrapText('Address: ' . $this->cleanText($order->address), 42, 2);
         $addrY = $boxTop - 78;
         foreach ($addressLines as $line) {
             $ops[] = $this->text($marginL + 12, $addrY, $line, 'F1', 8.8, [0.30, 0.34, 0.42]);
@@ -200,7 +232,7 @@ class OrderInvoicePdfService
         $paymentStatus = strtoupper($this->cleanText((string) ($order->payment_status ?: 'pending')));
         $shippingAreaLabel = $order->shipping_area === 'inside' ? 'Inside Dhaka' : 'Outside Dhaka';
         $courierLabel = filled($order->carrier)
-            ? $this->cleanText($order->carrier).(filled($order->tracking_code) ? ' ('.$this->cleanText($order->tracking_code).')' : '')
+            ? $this->cleanText($order->carrier) . (filled($order->tracking_code) ? ' (' . $this->cleanText($order->tracking_code) . ')' : '')
             : (filled($order->courier) ? strtoupper($this->cleanText($order->courier)) : 'Standard Delivery');
 
         $infoRows = [
@@ -239,9 +271,9 @@ class OrderInvoicePdfService
             $title = $this->cleanText((string) $item->title);
             $variantInfo = '';
             if (filled($item->variant_name)) {
-                $variantInfo = 'Variation: '.$this->cleanText((string) $item->variant_name);
+                $variantInfo = 'Variation: ' . $this->cleanText((string) $item->variant_name);
                 if (filled($item->variant_sku)) {
-                    $variantInfo .= ' (SKU: '.$this->cleanText((string) $item->variant_sku).')';
+                    $variantInfo .= ' (SKU: ' . $this->cleanText((string) $item->variant_sku) . ')';
                 }
             }
 
@@ -306,9 +338,9 @@ class OrderInvoicePdfService
 
         if ((int) $order->discount > 0) {
             $rowY -= 16.0;
-            $discLabel = 'Discount'.(filled($order->coupon_code) ? ' ('.$this->cleanText((string) $order->coupon_code).')' : '').':';
+            $discLabel = 'Discount' . (filled($order->coupon_code) ? ' (' . $this->cleanText((string) $order->coupon_code) . ')' : '') . ':';
             $ops[] = $this->text($totalsX + 10, $rowY, $discLabel, 'F1', 9.5, [0.10, 0.60, 0.35]);
-            $ops[] = $this->textRight($marginR - 10, $rowY, '- '.$this->formatBdt((int) $order->discount), 'F2', 9.5, [0.10, 0.60, 0.35]);
+            $ops[] = $this->textRight($marginR - 10, $rowY, '- ' . $this->formatBdt((int) $order->discount), 'F2', 9.5, [0.10, 0.60, 0.35]);
         }
 
         // Grand Total Box
@@ -319,17 +351,17 @@ class OrderInvoicePdfService
 
         // 6. Footer
         $ops[] = $this->line($marginL, 62, $marginR, 62, [0.88, 0.90, 0.93], 0.8);
-        $ops[] = $this->text($marginL, 46, 'Thank you for shopping with '.$siteName.'!', 'F2', 9.5, [0.15, 0.18, 0.25]);
+        $ops[] = $this->text($marginL, 46, 'Thank you for shopping with ' . $siteName . '!', 'F2', 9.5, [0.15, 0.18, 0.25]);
         $ops[] = $this->text($marginL, 33, 'Keep this invoice for your records and warranty reference.', 'F1', 8.2, [0.45, 0.50, 0.58]);
-        $ops[] = $this->textRight($marginR, 46, 'Generated: '.now()->format('d M Y, h:i A'), 'F1', 8.2, [0.45, 0.50, 0.58]);
-        $ops[] = $this->textRight($marginR, 33, 'Order ID: '.$this->cleanText($order->order_number), 'F2', 8.2, [0.30, 0.35, 0.42]);
+        $ops[] = $this->textRight($marginR, 46, 'Generated: ' . now()->format('d M Y, h:i A'), 'F1', 8.2, [0.45, 0.50, 0.58]);
+        $ops[] = $this->textRight($marginR, 33, 'Order ID: ' . $this->cleanText($order->order_number), 'F2', 8.2, [0.30, 0.35, 0.42]);
 
         return implode("\n", $ops);
     }
 
     protected function formatBdt(int $poisha): string
     {
-        return 'BDT '.number_format(Money::toTaka($poisha), 2);
+        return 'BDT ' . number_format(Money::toTaka($poisha), 2);
     }
 
     protected function cleanText(string $text): string
@@ -351,7 +383,7 @@ class OrderInvoicePdfService
             return $text;
         }
 
-        return substr($text, 0, max(0, $maxChars - 3)).'...';
+        return substr($text, 0, max(0, $maxChars - 3)) . '...';
     }
 
     /**
@@ -360,7 +392,7 @@ class OrderInvoicePdfService
     protected function wrapText(string $text, int $maxWidthChars, int $maxLines = 2): array
     {
         $wrapped = wordwrap($text, $maxWidthChars, "\n", true);
-        $lines = array_values(array_filter(explode("\n", $wrapped), fn ($l) => $l !== ''));
+        $lines = array_values(array_filter(explode("\n", $wrapped), fn($l) => $l !== ''));
 
         if (count($lines) > $maxLines) {
             $lines = array_slice($lines, 0, $maxLines);
@@ -455,11 +487,11 @@ class OrderInvoicePdfService
 
             $kidRefs[] = "{$pageId} 0 R";
             $objects[$pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {$contentId} 0 R >>";
-            $objects[$contentId] = "<< /Length ".strlen($stream)." >>\nstream\n".$stream."\nendstream";
+            $objects[$contentId] = "<< /Length " . strlen($stream) . " >>\nstream\n" . $stream . "\nendstream";
         }
 
         $pageCount = count($kidRefs);
-        $objects[2] = '<< /Type /Pages /Kids ['.implode(' ', $kidRefs)."] /Count {$pageCount} >>";
+        $objects[2] = '<< /Type /Pages /Kids [' . implode(' ', $kidRefs) . "] /Count {$pageCount} >>";
 
         $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
         $offsets = [];

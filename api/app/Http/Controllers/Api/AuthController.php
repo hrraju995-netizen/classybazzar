@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
+use App\Models\Setting;
 use App\Models\User;
+use App\Services\OtpService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -16,10 +19,95 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function register(RegisterRequest $request): JsonResponse
+    /**
+     * POST /api/auth/send-otp — Sends a 6-digit OTP to email or BD phone number.
+     */
+    public function sendOtp(Request $request, OtpService $otp): JsonResponse
+    {
+        $rawIdentifier = trim((string) $request->input('identifier', ''));
+        $purpose = (string) $request->input('purpose', 'register');
+
+        if ($rawIdentifier === '') {
+            throw ValidationException::withMessages([
+                'identifier' => 'Please enter a valid email address or Bangladeshi mobile number.',
+            ]);
+        }
+
+        $isEmail = filter_var($rawIdentifier, FILTER_VALIDATE_EMAIL) !== false;
+
+        if ($isEmail) {
+            $email = Str::lower($rawIdentifier);
+            if ($purpose === 'register' && User::query()->whereRaw('LOWER(email) = ?', [$email])->exists()) {
+                throw ValidationException::withMessages([
+                    'email' => 'This email address is already registered. Please log in instead.',
+                ]);
+            }
+
+            $result = $otp->send($email, 'email');
+
+            return response()->json([
+                'message' => 'A 6-digit verification code has been sent to ' . $result['destination'],
+                'channel' => 'email',
+                'destination' => $result['destination'],
+                'expiresIn' => $result['expiresIn'],
+            ]);
+        }
+
+        $phone = $otp->normalizePhone($rawIdentifier);
+        if (! preg_match('/^01[3-9]\d{8}$/', $phone)) {
+            throw ValidationException::withMessages([
+                'phone' => 'Enter a valid 11-digit Bangladeshi mobile number (e.g. 01712345678) or email address.',
+            ]);
+        }
+
+        if ($purpose === 'register' && User::query()->where('phone', $phone)->exists()) {
+            throw ValidationException::withMessages([
+                'phone' => 'This mobile number is already registered. Please log in instead.',
+            ]);
+        }
+
+        $result = $otp->send($phone, 'phone');
+
+        return response()->json([
+            'message' => 'A 6-digit SMS OTP code has been sent to ' . $result['destination'],
+            'channel' => 'phone',
+            'destination' => $result['destination'],
+            'expiresIn' => $result['expiresIn'],
+        ]);
+    }
+
+    public function register(RegisterRequest $request, OtpService $otp): JsonResponse
     {
         $validated = $request->validated();
-        $validated['auth_provider'] = filled($validated['email'] ?? null) ? 'email' : 'phone';
+        $isEmailSignup = filled($validated['email'] ?? null);
+        $channel = $isEmailSignup ? 'email' : 'phone';
+
+        $requireEmailOtp = (bool) Setting::get('auth.require_email_otp', true);
+        $requirePhoneOtp = (bool) Setting::get('auth.require_phone_otp', true);
+
+        if (($isEmailSignup && $requireEmailOtp) || (! $isEmailSignup && $requirePhoneOtp)) {
+            $otpCode = trim((string) ($validated['otp_code'] ?? ''));
+            $target = $isEmailSignup ? (string) $validated['email'] : (string) $validated['phone'];
+
+            if ($otpCode === '') {
+                throw ValidationException::withMessages([
+                    'otp_code' => 'Please verify your ' . ($isEmailSignup ? 'email address' : 'mobile number') . ' with the 6-digit OTP code first.',
+                    'otp_required' => '1',
+                ]);
+            }
+
+            if (! $otp->verify($target, $channel, $otpCode)) {
+                throw ValidationException::withMessages([
+                    'otp_code' => 'Invalid or expired 6-digit OTP code. Please check and try again.',
+                ]);
+            }
+        }
+
+        unset($validated['otp_code']);
+        $validated['auth_provider'] = $channel;
+        if ($isEmailSignup) {
+            $validated['email_verified_at'] = now();
+        }
 
         $user = User::create($validated);
         $user->claimMatchingGuestOrders();
@@ -36,12 +124,12 @@ class AuthController extends Controller
         $isEmail = filter_var($rawIdentifier, FILTER_VALIDATE_EMAIL) !== false;
         $identifier = $isEmail ? Str::lower($rawIdentifier) : $this->normalizePhone($rawIdentifier);
 
-        $throttleKey = $identifier.'|'.$request->ip();
+        $throttleKey = $identifier . '|' . $request->ip();
 
         if (RateLimiter::tooManyAttempts($throttleKey, 8)) {
             throw ValidationException::withMessages([
                 'email' => 'Too many login attempts. Try again in '
-                    .RateLimiter::availableIn($throttleKey).' seconds.',
+                    . RateLimiter::availableIn($throttleKey) . ' seconds.',
             ]);
         }
 
@@ -66,9 +154,9 @@ class AuthController extends Controller
     }
 
     /**
-     * POST /api/auth/phone — Sign in or register with a Bangladeshi phone number.
+     * POST /api/auth/phone — Sign in or register with a Bangladeshi phone number (with SMS OTP verification when enabled).
      */
-    public function phoneLogin(Request $request): JsonResponse
+    public function phoneLogin(Request $request, OtpService $otp): JsonResponse
     {
         $rawPhone = $this->normalizePhone((string) $request->input('phone', ''));
         $request->merge(['phone' => $rawPhone]);
@@ -77,24 +165,36 @@ class AuthController extends Controller
             'phone' => ['required', 'string', 'regex:/^01[3-9]\d{8}$/'],
             'name' => ['nullable', 'string', 'max:120'],
             'password' => ['nullable', 'string', 'min:6'],
+            'otp_code' => ['nullable', 'string', 'max:12'],
         ], [
             'phone.regex' => 'Enter a valid 11-digit Bangladeshi mobile number (e.g. 01712345678).',
         ]);
 
         $user = User::query()->where('phone', $data['phone'])->first();
+        $requirePhoneOtp = (bool) Setting::get('auth.require_phone_otp', true);
+
+        if ($requirePhoneOtp) {
+            $otpCode = trim((string) ($data['otp_code'] ?? ''));
+            if ($otpCode === '') {
+                throw ValidationException::withMessages([
+                    'otp_code' => 'Please enter the 6-digit SMS OTP sent to your mobile number.',
+                    'otp_required' => '1',
+                ]);
+            }
+            if (! $otp->verify($data['phone'], 'phone', $otpCode)) {
+                throw ValidationException::withMessages([
+                    'otp_code' => 'Invalid or expired 6-digit SMS OTP code.',
+                ]);
+            }
+        }
 
         if ($user) {
-            // If the account is an admin account, always require password
-            if ($user->is_admin) {
+            if ($user->isStaff() && ! $requirePhoneOtp) {
                 if (empty($data['password']) || ! Hash::check($data['password'], $user->password)) {
                     throw ValidationException::withMessages([
                         'phone' => 'Please sign in with your admin password.',
                     ]);
                 }
-            } elseif (! empty($data['password']) && ! Hash::check($data['password'], $user->password)) {
-                throw ValidationException::withMessages([
-                    'password' => 'Incorrect password for this phone number.',
-                ]);
             }
 
             if (filled($data['name'] ?? null) && str_starts_with($user->name, 'Customer ')) {
@@ -103,7 +203,7 @@ class AuthController extends Controller
         } else {
             $name = filled($data['name'] ?? null)
                 ? trim((string) $data['name'])
-                : 'Customer '.substr($data['phone'], -4);
+                : 'Customer ' . substr($data['phone'], -4);
 
             $user = User::create([
                 'name' => $name,
@@ -123,65 +223,166 @@ class AuthController extends Controller
     }
 
     /**
-     * POST /api/auth/google — Sign in or register with Google account.
+     * GET /api/auth/google/redirect — Direct 1-click Google OAuth 2.0 redirect (no manual popup form).
      */
-    public function googleLogin(Request $request): JsonResponse
+    public function googleRedirect(Request $request): RedirectResponse
     {
-        $googleEmail = null;
-        $googleName = null;
-        $googleId = null;
-        $avatar = null;
+        $storefrontUrl = rtrim((string) config('services.storefront.url', 'https://classybazarbd.com'), '/');
+        $returnPath = $request->query('mode') === 'signup' ? '/signup' : '/login';
 
-        // 1. If a real Google ID token (credential) was supplied, verify it via Google's tokeninfo endpoint
-        if ($request->filled('credential')) {
-            try {
-                $res = Http::timeout(6)->get('https://oauth2.googleapis.com/tokeninfo', [
-                    'id_token' => $request->string('credential')->toString(),
-                ]);
+        $clientId = trim((string) (Setting::get('auth.google_client_id') ?: config('services.google.client_id', '')));
+        if ($clientId === '') {
+            return redirect()->away($storefrontUrl . $returnPath . '?google_error=not_configured');
+        }
 
-                if ($res->successful()) {
-                    $payload = $res->json();
-                    $googleEmail = $payload['email'] ?? null;
-                    $googleName = $payload['name'] ?? null;
-                    $googleId = $payload['sub'] ?? null;
-                    $avatar = $payload['picture'] ?? null;
-                }
-            } catch (\Throwable) {
-                // Fall back to direct profile fields if offline
+        $callbackUrl = rtrim((string) config('app.url'), '/') . '/api/auth/google/callback';
+        $state = base64_encode(json_encode([
+            'return' => $returnPath,
+            'nonce' => Str::random(16),
+        ]));
+
+        $query = http_build_query([
+            'client_id' => $clientId,
+            'redirect_uri' => $callbackUrl,
+            'response_type' => 'code',
+            'scope' => 'openid email profile',
+            'access_type' => 'online',
+            'prompt' => 'select_account',
+            'state' => $state,
+        ]);
+
+        return redirect()->away('https://accounts.google.com/o/oauth2/v2/auth?' . $query);
+    }
+
+    /**
+     * GET /api/auth/google/callback — Exchanges Google OAuth code, signs in/registers user, and redirects back to storefront.
+     */
+    public function googleCallback(Request $request): RedirectResponse
+    {
+        $storefrontUrl = rtrim((string) config('services.storefront.url', 'https://classybazarbd.com'), '/');
+        $returnPath = '/login';
+
+        if ($request->filled('state')) {
+            $decoded = json_decode((string) base64_decode((string) $request->query('state')), true);
+            if (is_array($decoded) && in_array($decoded['return'] ?? '', ['/login', '/signup'], true)) {
+                $returnPath = $decoded['return'];
             }
         }
 
-        // 2. Accept direct Google profile payload (for local/popup Google sign-in flow)
-        if (! $googleEmail) {
-            $validated = $request->validate([
-                'email' => ['required', 'email', 'max:180'],
-                'name' => ['nullable', 'string', 'max:120'],
-                'google_id' => ['nullable', 'string', 'max:180'],
-                'avatar' => ['nullable', 'string', 'max:500'],
-            ]);
-
-            $googleEmail = Str::lower(trim($validated['email']));
-            $googleName = filled($validated['name'] ?? null)
-                ? trim($validated['name'])
-                : Str::headline( explode('@', $googleEmail)[0] );
-            $googleId = $validated['google_id'] ?? ('google_'.md5($googleEmail));
-            $avatar = $validated['avatar'] ?? null;
+        if ($request->filled('error') || ! $request->filled('code')) {
+            return redirect()->away($storefrontUrl . $returnPath . '?google_error=cancelled');
         }
 
+        $clientId = trim((string) (Setting::get('auth.google_client_id') ?: config('services.google.client_id', '')));
+        $clientSecret = trim((string) (Setting::get('auth.google_client_secret') ?: config('services.google.client_secret', '')));
+        $callbackUrl = rtrim((string) config('app.url'), '/') . '/api/auth/google/callback';
+
+        try {
+            $tokenRes = Http::asForm()->timeout(15)->post('https://oauth2.googleapis.com/token', [
+                'code' => (string) $request->query('code'),
+                'client_id' => $clientId,
+                'client_secret' => $clientSecret,
+                'redirect_uri' => $callbackUrl,
+                'grant_type' => 'authorization_code',
+            ]);
+
+            if ($tokenRes->failed() || ! $tokenRes->json('access_token')) {
+                return redirect()->away($storefrontUrl . $returnPath . '?google_error=token_exchange_failed');
+            }
+
+            $userRes = Http::withToken((string) $tokenRes->json('access_token'))
+                ->timeout(12)
+                ->get('https://www.googleapis.com/oauth2/v3/userinfo');
+
+            if ($userRes->failed() || ! $userRes->json('email')) {
+                return redirect()->away($storefrontUrl . $returnPath . '?google_error=profile_failed');
+            }
+
+            $profile = $userRes->json();
+            $user = $this->upsertGoogleUser(
+                email: (string) $profile['email'],
+                name: (string) ($profile['name'] ?? ''),
+                googleId: (string) ($profile['sub'] ?? ''),
+                avatar: isset($profile['picture']) ? (string) $profile['picture'] : null,
+            );
+
+            $token = $user->createToken('classybazar')->plainTextToken;
+
+            return redirect()->away($storefrontUrl . $returnPath . '?google_token=' . urlencode($token));
+        } catch (\Throwable) {
+            return redirect()->away($storefrontUrl . $returnPath . '?google_error=server_error');
+        }
+    }
+
+    /**
+     * POST /api/auth/google — Verify Google Identity Services (GIS) One-Tap / Button JWT credential.
+     */
+    public function googleLogin(Request $request): JsonResponse
+    {
+        if (! $request->filled('credential')) {
+            throw ValidationException::withMessages([
+                'credential' => 'Google OAuth credential token is required.',
+            ]);
+        }
+
+        $res = Http::timeout(10)->get('https://oauth2.googleapis.com/tokeninfo', [
+            'id_token' => $request->string('credential')->toString(),
+        ]);
+
+        if ($res->failed() || empty($res->json('email'))) {
+            throw ValidationException::withMessages([
+                'credential' => 'Could not verify Google account token. Please try again.',
+            ]);
+        }
+
+        $payload = $res->json();
+        $configuredClientId = trim((string) (Setting::get('auth.google_client_id') ?: config('services.google.client_id', '')));
+        if ($configuredClientId !== '' && isset($payload['aud']) && $payload['aud'] !== $configuredClientId) {
+            throw ValidationException::withMessages([
+                'credential' => 'Google Client ID mismatch.',
+            ]);
+        }
+
+        $user = $this->upsertGoogleUser(
+            email: (string) $payload['email'],
+            name: (string) ($payload['name'] ?? ''),
+            googleId: (string) ($payload['sub'] ?? ''),
+            avatar: isset($payload['picture']) ? (string) $payload['picture'] : null,
+        );
+
+        return response()->json([
+            'user' => $this->profile($user->fresh()),
+            'token' => $user->createToken('classybazar')->plainTextToken,
+        ]);
+    }
+
+    protected function upsertGoogleUser(string $email, string $name, string $googleId, ?string $avatar = null): User
+    {
+        $googleEmail = Str::lower(trim($email));
+        $googleName = trim($name) !== '' ? trim($name) : Str::headline(explode('@', $googleEmail)[0]);
+
         $user = User::query()
-            ->where('google_id', $googleId)
-            ->orWhereRaw('LOWER(email) = ?', [Str::lower($googleEmail)])
+            ->where(function ($q) use ($googleId, $googleEmail) {
+                if ($googleId !== '') {
+                    $q->where('google_id', $googleId)->orWhereRaw('LOWER(email) = ?', [$googleEmail]);
+                } else {
+                    $q->whereRaw('LOWER(email) = ?', [$googleEmail]);
+                }
+            })
             ->first();
 
         if ($user) {
             $updates = [];
-            if (blank($user->google_id) && $googleId) {
+            if (blank($user->google_id) && $googleId !== '') {
                 $updates['google_id'] = $googleId;
             }
-            if (blank($user->avatar) && $avatar) {
+            if ($avatar) {
                 $updates['avatar'] = $avatar;
             }
-            if ($user->auth_provider === 'email' && $googleId) {
+            if (blank($user->email_verified_at)) {
+                $updates['email_verified_at'] = now();
+            }
+            if ($user->auth_provider === 'email' && $googleId !== '') {
                 $updates['auth_provider'] = 'google';
             }
             if ($updates !== []) {
@@ -191,7 +392,7 @@ class AuthController extends Controller
             $user = User::create([
                 'name' => $googleName ?: 'Google User',
                 'email' => $googleEmail,
-                'google_id' => $googleId,
+                'google_id' => $googleId ?: ('google_' . md5($googleEmail)),
                 'avatar' => $avatar,
                 'email_verified_at' => now(),
                 'password' => Str::random(24),
@@ -201,10 +402,7 @@ class AuthController extends Controller
 
         $user->claimMatchingGuestOrders();
 
-        return response()->json([
-            'user' => $this->profile($user->fresh()),
-            'token' => $user->createToken('classybazar')->plainTextToken,
-        ]);
+        return $user;
     }
 
     public function me(Request $request): JsonResponse
@@ -233,8 +431,8 @@ class AuthController extends Controller
 
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:120'],
-            'email' => ['sometimes', 'nullable', 'email', 'max:180', 'unique:users,email,'.$user->id],
-            'phone' => ['sometimes', 'nullable', 'string', 'regex:/^01[3-9]\d{8}$/', 'unique:users,phone,'.$user->id],
+            'email' => ['sometimes', 'nullable', 'email', 'max:180', 'unique:users,email,' . $user->id],
+            'phone' => ['sometimes', 'nullable', 'string', 'regex:/^01[3-9]\d{8}$/', 'unique:users,phone,' . $user->id],
             'address' => ['sometimes', 'nullable', 'string', 'max:500'],
             'city' => ['sometimes', 'nullable', 'string', 'max:100'],
         ], [
@@ -259,7 +457,6 @@ class AuthController extends Controller
 
         $user = $request->user();
 
-        // Only require current_password if the user originally signed up with email/password
         if ($user->auth_provider === 'email' && filled($data['current_password'] ?? null)) {
             if (! Hash::check($data['current_password'], $user->password)) {
                 throw ValidationException::withMessages([
@@ -274,7 +471,6 @@ class AuthController extends Controller
 
         $user->update(['password' => $data['password']]);
 
-        // Force every other device to sign in again after a password change.
         $user->tokens()->where('id', '!=', $user->currentAccessToken()->id)->delete();
 
         return response()->json(['message' => 'Password updated successfully.']);
@@ -289,9 +485,13 @@ class AuthController extends Controller
 
     protected function normalizePhone(string $value): string
     {
-        $digits = preg_replace('/\D/', '', $value);
+        $ascii = strtr($value, [
+            '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4',
+            '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9',
+        ]);
+        $digits = preg_replace('/\D/', '', $ascii);
 
-        return preg_replace('/^88(?=01)/', '', (string) $digits);
+        return (string) preg_replace('/^88(?=01)/', '', (string) $digits);
     }
 
     protected function profile(User $user): array
@@ -306,6 +506,7 @@ class AuthController extends Controller
             'avatar' => $user->avatar,
             'authProvider' => $user->auth_provider ?? 'email',
             'isAdmin' => (bool) $user->is_admin,
+            'role' => $user->role ?? ($user->is_admin ? 'root_admin' : 'customer'),
             'ordersCount' => $user->orders()->count(),
             'joinedAt' => $user->created_at?->toIso8601String(),
         ];

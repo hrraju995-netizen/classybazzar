@@ -36,7 +36,14 @@ export default async function Home() {
 
 const HomepageSection = ({ section, home, categories }) => {
   switch (section.type) {
-    case 'flash_sales': return <FlashSales config={section} />;
+    case 'flash_sales':
+      return (
+        <FlashSales
+          config={section}
+          startsAt={home.flashSaleStartsAt || null}
+          endsAt={home.flashSaleEndsAt || null}
+        />
+      );
     case 'categories': return <Category config={section} categoryIds={home.categoryIds || []} initialCategories={categories} />;
     case 'best_selling': return <BestSelling config={section} />;
     case 'promo': return <RadioExprience config={section} />;

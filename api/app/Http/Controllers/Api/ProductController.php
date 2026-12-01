@@ -23,10 +23,14 @@ class ProductController extends Controller
             'skip' => ['nullable', 'integer', 'min:0'],
             'page' => ['nullable', 'integer', 'min:1'],
             'category' => ['nullable', 'string', 'max:120'],
+            'brand' => ['nullable', 'string', 'max:120'],
             'q' => ['nullable', 'string', 'max:120'],
             'sort' => ['nullable', 'string', 'in:default,low-high,high-low,popularity,latest,best-selling'],
             'minPrice' => ['nullable', 'numeric', 'min:0'],
             'maxPrice' => ['nullable', 'numeric', 'min:0'],
+            'inStock' => ['nullable', 'boolean'],
+            'onSale' => ['nullable', 'boolean'],
+            'wholesale' => ['nullable', 'boolean'],
             'featured' => ['nullable', 'boolean'],
             'featuredPromo' => ['nullable', 'boolean'],
             'bestSelling' => ['nullable', 'boolean'],
@@ -65,6 +69,22 @@ class ProductController extends Controller
             $query->whereRaw("$effectivePrice <= ?", [(int) round($validated['maxPrice'] * 100)]);
         }
 
+        if (! empty($validated['brand'])) {
+            $query->whereRaw('LOWER(brand) = ?', [mb_strtolower(trim($validated['brand']))]);
+        }
+
+        if ($request->boolean('inStock')) {
+            $query->where('stock', '>', 0);
+        }
+
+        if ($request->boolean('onSale')) {
+            $query->where('discount_percentage', '>', 0);
+        }
+
+        if ($request->boolean('wholesale')) {
+            $query->where('is_wholesale', true)->whereNotNull('wholesale_price');
+        }
+
         if ($request->boolean('featured')) {
             $query->where('is_featured', true);
         }
@@ -93,12 +113,21 @@ class ProductController extends Controller
 
         $total = (clone $query)->toBase()->getCountForPagination();
         $products = $query->skip($skip)->take($limit)->get();
+        $brands = Product::query()
+            ->active()
+            ->whereNotNull('brand')
+            ->where('brand', '!=', '')
+            ->distinct()
+            ->orderBy('brand')
+            ->pluck('brand')
+            ->values();
 
         return response()->json([
             'products' => ProductResource::collection($products),
             'total' => $total,
             'skip' => $skip,
             'limit' => $limit,
+            'brands' => $brands,
         ]);
     }
 

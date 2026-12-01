@@ -68,10 +68,13 @@ Route::post('/products/{product}/reviews', [ReviewController::class, 'store'])
 */
 
 Route::prefix('auth')->group(function () {
+    Route::post('/send-otp', [AuthController::class, 'sendOtp'])->middleware('throttle:12,1');
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:15,1');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:20,1');
     Route::post('/phone', [AuthController::class, 'phoneLogin'])->middleware('throttle:20,1');
     Route::post('/google', [AuthController::class, 'googleLogin'])->middleware('throttle:20,1');
+    Route::get('/google/redirect', [AuthController::class, 'googleRedirect'])->middleware('throttle:30,1');
+    Route::get('/google/callback', [AuthController::class, 'googleCallback'])->middleware('throttle:30,1');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);

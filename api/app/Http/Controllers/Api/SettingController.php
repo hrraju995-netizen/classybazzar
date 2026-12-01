@@ -81,6 +81,15 @@ class SettingController extends Controller
                 'categoryIds' => collect(Setting::get('home.category_ids', []))->map(fn($id) => (int) $id)->values(),
                 'sections' => Setting::get('home.sections', $this->defaultHomeSections()),
                 'supportItems' => Setting::get('home.support_items', $this->defaultSupportItems()),
+                'flashSaleStartsAt' => Setting::get('home.flash_sale_starts_at') ?: null,
+                'flashSaleEndsAt' => Setting::get('home.flash_sale_ends_at') ?: null,
+            ],
+
+            'auth' => [
+                'requireEmailOtp' => (bool) Setting::get('auth.require_email_otp', true),
+                'requirePhoneOtp' => (bool) Setting::get('auth.require_phone_otp', true),
+                'googleOAuthEnabled' => filled(Setting::get('auth.google_client_id')) && filled(Setting::get('auth.google_client_secret')),
+                'googleClientId' => Setting::get('auth.google_client_id') ?: null,
             ],
 
             'contact' => [
@@ -151,6 +160,14 @@ class SettingController extends Controller
                 'gtmId' => Setting::get('tracking.gtm_id'),
                 'tiktokPixelId' => Setting::get('tracking.tiktok_pixel_id'),
             ]),
+
+            'auth' => [
+                'requireEmailOtp' => (bool) Setting::get('auth.require_email_otp', true),
+                'requirePhoneOtp' => (bool) Setting::get('auth.require_phone_otp', true),
+                'smsConfigured' => filled(Setting::get('auth.sms_api_key')) || filled(Setting::get('auth.sms_custom_url')),
+                'googleClientId' => (string) (Setting::get('auth.google_client_id') ?: config('services.google.client_id', '')),
+                'googleConfigured' => filled(Setting::get('auth.google_client_id') ?: config('services.google.client_id')),
+            ],
 
             'menus' => $this->menus(),
 
@@ -254,6 +271,11 @@ class SettingController extends Controller
             ->filter(fn($slide) => is_array($slide) && ($slide['is_active'] ?? true) && filled($slide['image'] ?? null))
             ->map(fn(array $slide) => [
                 'image' => Media::url($slide['image']),
+                'bannerMode' => $slide['banner_mode'] ?? 'custom_text',
+                'showButton' => (bool) ($slide['show_button'] ?? true),
+                'buttonPosition' => $slide['button_position'] ?? 'bottom-left',
+                'buttonX' => isset($slide['button_x']) ? (int) $slide['button_x'] : 8,
+                'buttonY' => isset($slide['button_y']) ? (int) $slide['button_y'] : 78,
                 'eyebrow' => $slide['eyebrow'] ?? null,
                 'title' => $slide['title'] ?? '',
                 'description' => $slide['description'] ?? null,

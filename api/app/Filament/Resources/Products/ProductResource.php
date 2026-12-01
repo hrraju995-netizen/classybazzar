@@ -24,6 +24,11 @@ class ProductResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCube;
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->hasAdminPermission('products');
+    }
+
     public static function form(Schema $schema): Schema
     {
         return ProductForm::configure($schema);

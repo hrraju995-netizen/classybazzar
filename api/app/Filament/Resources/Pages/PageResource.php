@@ -24,6 +24,11 @@ class PageResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->hasAdminPermission('pages');
+    }
+
     public static function form(Schema $schema): Schema
     {
         return PageForm::configure($schema);

@@ -35,17 +35,25 @@ class CustomerResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->hasAdminPermission('customers');
+    }
+
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
             ->where('is_admin', false)
+            ->where(fn (Builder $query) => $query->whereNull('role')->orWhere('role', 'customer'))
             ->withCount('orders')
             ->withSum('orders', 'total');
     }
 
     public static function getNavigationBadge(): ?string
     {
-        $count = static::getModel()::where('is_admin', false)->count();
+        $count = static::getModel()::where('is_admin', false)
+            ->where(fn (Builder $query) => $query->whereNull('role')->orWhere('role', 'customer'))
+            ->count();
 
         return $count > 0 ? (string) $count : null;
     }

@@ -63,7 +63,7 @@ class PathaoCourier
 
     public function createConsignment(Order $order, ?int $cityId = null, ?int $zoneId = null): CourierResult
     {
-        if (! $this->isConfigured()) {
+        if (!$this->isConfigured()) {
             throw new CourierException(
                 'Pathao is not fully configured. Client ID, Secret, Username, Password and Store ID are required under Site Settings -> Courier API.'
             );
@@ -73,7 +73,7 @@ class PathaoCourier
         $address = trim((string) $order->address);
         // Pathao requires recipient_address to be at least 10 characters long.
         if (mb_strlen($address) < 10) {
-            $address = trim($address.', Dhaka, Bangladesh', ', ');
+            $address = trim($address . ', Dhaka, Bangladesh', ', ');
         }
 
         $resolvedCity = $cityId ?: (int) (Setting::get('courier.pathao.city_id') ?: 1);
@@ -82,10 +82,10 @@ class PathaoCourier
         $response = Http::timeout(25)
             ->withToken($this->accessToken())
             ->acceptJson()
-            ->post($this->baseUrl().'/aladdin/api/v1/orders', [
+            ->post($this->baseUrl() . '/aladdin/api/v1/orders', [
                 'store_id' => (int) Setting::get('courier.pathao.store_id'),
                 'merchant_order_id' => $order->order_number,
-                'recipient_name' => mb_strlen(trim((string) $order->customer_name)) >= 3 ? trim((string) $order->customer_name) : 'Customer '.$order->customer_name,
+                'recipient_name' => mb_strlen(trim((string) $order->customer_name)) >= 3 ? trim((string) $order->customer_name) : 'Customer ' . $order->customer_name,
                 'recipient_phone' => $phone,
                 'recipient_address' => $address,
                 'recipient_city' => $resolvedCity > 0 ? $resolvedCity : 1,
@@ -103,7 +103,7 @@ class PathaoCourier
 
         if ($response->failed()) {
             throw new CourierException(
-                'Pathao rejected the request ('.$response->status().'): '.$response->body()
+                'Pathao rejected the request (' . $response->status() . '): ' . $response->body()
             );
         }
 
@@ -130,7 +130,7 @@ class PathaoCourier
         return Cache::remember('pathao.access_token', now()->addHours(10), function () {
             $response = Http::timeout(20)
                 ->acceptJson()
-                ->post($this->baseUrl().'/aladdin/api/v1/issue-token', [
+                ->post($this->baseUrl() . '/aladdin/api/v1/issue-token', [
                     'client_id' => trim((string) Setting::get('courier.pathao.client_id')),
                     'client_secret' => trim((string) Setting::get('courier.pathao.client_secret')),
                     'grant_type' => 'password',
@@ -141,7 +141,7 @@ class PathaoCourier
             $token = $response->json('access_token');
 
             if (blank($token)) {
-                throw new CourierException('Pathao authentication failed ('.$response->status().'): '.$response->body());
+                throw new CourierException('Pathao authentication failed (' . $response->status() . '): ' . $response->body());
             }
 
             return (string) $token;
@@ -155,7 +155,7 @@ class PathaoCourier
      */
     public function storeOptions(bool $forceRefresh = false): array
     {
-        if (! $this->hasAuthCredentials()) {
+        if (!$this->hasAuthCredentials()) {
             return [];
         }
 
@@ -186,7 +186,7 @@ class PathaoCourier
      */
     public function cityOptions(bool $forceRefresh = false): array
     {
-        if (! $this->hasAuthCredentials()) {
+        if (!$this->hasAuthCredentials()) {
             return self::FALLBACK_CITIES;
         }
 
@@ -199,7 +199,7 @@ class PathaoCourier
                 $rows = $this->cities();
                 $opts = [];
                 foreach ($rows as $r) {
-                    $opts[(int) $r['id']] = trim($r['name'])." (City ID: {$r['id']})";
+                    $opts[(int) $r['id']] = trim($r['name']) . " (City ID: {$r['id']})";
                 }
 
                 return $opts;
@@ -218,7 +218,7 @@ class PathaoCourier
      */
     public function zoneOptions(int $cityId, bool $forceRefresh = false): array
     {
-        if ($cityId <= 0 || ! $this->hasAuthCredentials()) {
+        if ($cityId <= 0 || !$this->hasAuthCredentials()) {
             return [
                 1 => 'Default / Central Zone (Zone ID: 1 — enter Pathao API credentials & click Fetch to load all zones)',
             ];
@@ -234,7 +234,7 @@ class PathaoCourier
                 $rows = $this->zones($cityId);
                 $opts = [];
                 foreach ($rows as $r) {
-                    $opts[(int) $r['id']] = trim($r['name'])." (Zone ID: {$r['id']})";
+                    $opts[(int) $r['id']] = trim($r['name']) . " (Zone ID: {$r['id']})";
                 }
 
                 return $opts;
@@ -265,7 +265,7 @@ class PathaoCourier
      */
     public function fraudCheck(string $phone): array
     {
-        if (! $this->hasAuthCredentials()) {
+        if (!$this->hasAuthCredentials()) {
             return [
                 'configured' => false,
                 'ok' => false,
@@ -282,7 +282,7 @@ class PathaoCourier
             $response = Http::timeout(12)
                 ->withToken($this->accessToken())
                 ->acceptJson()
-                ->post($this->baseUrl().'/aladdin/api/v1/user/success', [
+                ->post($this->baseUrl() . '/aladdin/api/v1/user/success', [
                     'phone' => $cleanPhone,
                 ]);
 
@@ -293,7 +293,7 @@ class PathaoCourier
                     'total' => 0,
                     'delivered' => 0,
                     'cancelled' => 0,
-                    'message' => 'HTTP '.$response->status(),
+                    'message' => 'HTTP ' . $response->status(),
                 ];
             }
 
@@ -324,25 +324,29 @@ class PathaoCourier
 
     protected function lookup(string $path, string $idKey, string $nameKey): array
     {
-        $response = Http::timeout(15)->withToken($this->accessToken())->acceptJson()->get($this->baseUrl().$path);
+        $response = Http::timeout(15)->withToken($this->accessToken())->acceptJson()->get($this->baseUrl() . $path);
 
         $rows = $response->json('data.data') ?? $response->json('data') ?? [];
-        if (! is_array($rows)) {
+        if (!is_array($rows)) {
             return [];
         }
 
         return collect($rows)
-            ->map(fn ($row) => ['id' => $row[$idKey] ?? null, 'name' => $row[$nameKey] ?? ''])
-            ->filter(fn ($row) => $row['id'] !== null)
+            ->map(fn($row) => ['id' => $row[$idKey] ?? null, 'name' => $row[$nameKey] ?? ''])
+            ->filter(fn($row) => $row['id'] !== null)
             ->values()
             ->all();
     }
 
     protected function cleanPhone(string $phone): string
     {
-        $digits = preg_replace('/\D/', '', $phone);
+        $first = trim(explode(',', strtr($phone, [
+            '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4',
+            '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9',
+        ]))[0] ?? $phone);
+        $digits = preg_replace('/\D/', '', $first);
 
-        return preg_replace('/^88(?=01)/', '', (string) $digits);
+        return substr((string) preg_replace('/^88(?=01)/', '', (string) $digits), 0, 11);
     }
 
     protected function baseUrl(): string

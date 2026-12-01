@@ -244,7 +244,13 @@ const CheckoutForm = ({ settings: initialSettings }) => {
       }
     }
 
-    const phoneNumber = formData.phoneNumber.replace(/\D/g, '').replace(/^88(?=01)/, '');
+    const banglaDigits = { '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
+    const normalizedPhoneRaw = formData.phoneNumber.replace(/[০-৯]/g, (d) => banglaDigits[d] || d);
+    const phoneParts = normalizedPhoneRaw
+      .split(/[,;/|]+|\s{2,}/)
+      .map((p) => p.replace(/\D/g, '').replace(/^88(?=01)/, ''))
+      .filter(Boolean);
+    const phoneNumber = phoneParts.length > 0 ? Array.from(new Set(phoneParts)).join(', ') : normalizedPhoneRaw.trim();
 
     setIsSubmitting(true);
     try {

@@ -16,22 +16,47 @@ export default function ProductCard({ product }) {
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
+  const [isMobileOrTouch, setIsMobileOrTouch] = useState(false);
+  const [touchStartX, setTouchStartX] = useState(null);
 
   useEffect(() => {
-    if (!isHovered || allImages.length <= 1) {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 767px), (hover: none)");
+    const update = () => setIsMobileOrTouch(mq.matches);
+    update();
+    if (mq.addEventListener) {
+      mq.addEventListener("change", update);
+      return () => mq.removeEventListener("change", update);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (allImages.length <= 1) {
       setActiveIndex(0);
       return;
     }
 
-    // Immediate advance to second image on hover so user sees instant slide feedback
-    setActiveIndex(1);
+    // Mobile / touch version: auto-slide continuously without needing hover (#21)
+    if (isMobileOrTouch) {
+      const mobileTimer = setInterval(() => {
+        setActiveIndex((prev) => (prev + 1) % allImages.length);
+      }, 2200);
+      return () => clearInterval(mobileTimer);
+    }
 
-    const timer = setInterval(() => {
+    // Desktop version: slide on hover
+    if (!isHovered) {
+      setActiveIndex(0);
+      return;
+    }
+
+    setActiveIndex(1);
+    const hoverTimer = setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % allImages.length);
     }, 1200);
 
-    return () => clearInterval(timer);
-  }, [isHovered, allImages.length]);
+    return () => clearInterval(hoverTimer);
+  }, [isHovered, isMobileOrTouch, allImages.length]);
 
   if (allImages.length === 0) return null;
 
@@ -56,7 +81,20 @@ export default function ProductCard({ product }) {
     <div
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className="group w-full mx-auto rounded-lg overflow-hidden font-poppins bg-[#F5F5F5] hover:shadow-xl sm:hover:-translate-y-1.5 transition-all duration-300 border border-transparent hover:border-gray-200 will-change-transform flex flex-col justify-between h-full"
+      onTouchStart={(e) => setTouchStartX(e.touches?.[0]?.clientX ?? null)}
+      onTouchEnd={(e) => {
+        if (touchStartX === null || allImages.length <= 1) return;
+        const endX = e.changedTouches?.[0]?.clientX ?? touchStartX;
+        const delta = touchStartX - endX;
+        if (Math.abs(delta) > 35) {
+          setActiveIndex((prev) =>
+            delta > 0 ? (prev + 1) % allImages.length : (prev - 1 + allImages.length) % allImages.length
+          );
+        }
+        setTouchStartX(null);
+      }}
+      style={{ backgroundColor: "var(--color-card-bg, #F5F5F5)" }}
+      className="group w-full mx-auto rounded-lg overflow-hidden hover:shadow-xl sm:hover:-translate-y-1.5 transition-all duration-300 border border-gray-100 hover:border-gray-200 will-change-transform flex flex-col justify-between h-full"
     >
       <Link href={`/products/${product.slug || product.id}`} className="block flex-1">
         <div className="relative w-full h-[165px] sm:h-[210px] md:h-[250px] flex items-center justify-center p-1 sm:p-2 rounded-t-md overflow-hidden bg-white">

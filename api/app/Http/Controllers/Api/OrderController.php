@@ -74,10 +74,19 @@ class OrderController extends Controller
             'phone' => ['required', 'string', 'max:20'],
         ]);
 
+        $normalizedPhone = strtr((string) $data['phone'], [
+            '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4',
+            '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9',
+        ]);
+        $cleanPhone = preg_replace('/^88(?=01)/', '', preg_replace('/\D/', '', $normalizedPhone));
+
         $order = Order::query()
             ->with('events')
             ->whereRaw('LOWER(order_number) = ?', [mb_strtolower(trim($data['order_number']))])
-            ->where('phone', preg_replace('/\D/', '', $data['phone']))
+            ->where(function ($q) use ($cleanPhone) {
+                $q->where('phone', $cleanPhone)
+                    ->orWhere('phone', 'like', '%' . $cleanPhone . '%');
+            })
             ->first();
 
         if (! $order) {

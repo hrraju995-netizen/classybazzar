@@ -59,7 +59,7 @@ class ProductForm
 
                                     Select::make('parent_category_id')
                                         ->label('Category (Parent Category)')
-                                        ->options(fn () => Category::query()
+                                        ->options(fn() => Category::query()
                                             ->whereNull('parent_id')
                                             ->orderBy('sort_order')
                                             ->orderBy('name')
@@ -74,11 +74,11 @@ class ProductForm
                                         ->placeholder('Choose a parent category')
                                         ->required()
                                         ->afterStateHydrated(function (Select $component, ?Product $record): void {
-                                            if (! $record || ! $record->category_id) {
+                                            if (!$record || !$record->category_id) {
                                                 return;
                                             }
                                             $cat = Category::with('parent.parent')->find($record->category_id);
-                                            if (! $cat) {
+                                            if (!$cat) {
                                                 return;
                                             }
                                             if ($cat->parent && $cat->parent->parent) {
@@ -124,11 +124,11 @@ class ProductForm
                                             return $parentId > 0 && Category::query()->where('parent_id', $parentId)->exists();
                                         })
                                         ->afterStateHydrated(function (Select $component, ?Product $record): void {
-                                            if (! $record || ! $record->category_id) {
+                                            if (!$record || !$record->category_id) {
                                                 return;
                                             }
                                             $cat = Category::with('parent.parent')->find($record->category_id);
-                                            if (! $cat || ! $cat->parent) {
+                                            if (!$cat || !$cat->parent) {
                                                 return;
                                             }
                                             if ($cat->parent->parent) {
@@ -170,7 +170,7 @@ class ProductForm
                                             return $subId > 0 && Category::query()->where('parent_id', $subId)->exists();
                                         })
                                         ->afterStateHydrated(function (Select $component, ?Product $record): void {
-                                            if (! $record || ! $record->category_id) {
+                                            if (!$record || !$record->category_id) {
                                                 return;
                                             }
                                             $cat = Category::with('parent.parent')->find($record->category_id);
@@ -204,7 +204,7 @@ class ProductForm
                                         ->prefixIcon('heroicon-o-qr-code')
                                         ->maxLength(80)
                                         ->unique(ignoreRecord: true)
-                                        ->visible(fn ($get) => $get('product_type') !== 'variable'),
+                                        ->visible(fn($get) => $get('product_type') !== 'variable'),
 
                                     TextInput::make('slug')
                                         ->placeholder('auto-generated-from-name')
@@ -223,7 +223,7 @@ class ProductForm
                                 ->description('Enter Regular Price and optional Discount Price in Taka. Discount % is calculated automatically.')
                                 ->icon('heroicon-o-banknotes')
                                 ->columns(4)
-                                ->visible(fn ($get) => $get('product_type') !== 'variable')
+                                ->visible(fn($get) => $get('product_type') !== 'variable')
                                 ->schema([
                                     TextInput::make('price')
                                         ->label('Regular Price')
@@ -233,8 +233,8 @@ class ProductForm
                                         ->minValue(0)
                                         ->default(0)
                                         ->live(onBlur: true)
-                                        ->required(fn ($get) => $get('product_type') !== 'variable')
-                                        ->formatStateUsing(fn ($state) => $state === null ? null : Money::toTaka((int) $state))
+                                        ->required(fn($get) => $get('product_type') !== 'variable')
+                                        ->formatStateUsing(fn($state) => $state === null ? null : Money::toTaka((int) $state))
                                         ->afterStateUpdated(function ($state, $get, $set): void {
                                             $reg = (float) ($state ?? 0);
                                             $discPrice = $get('discount_price');
@@ -243,7 +243,7 @@ class ProductForm
                                                 $set('discount_percentage', max(0, min(99, $pct)));
                                             }
                                         })
-                                        ->dehydrateStateUsing(fn ($state) => blank($state) ? null : Money::toPoisha($state)),
+                                        ->dehydrateStateUsing(fn($state) => blank($state) ? null : Money::toPoisha($state)),
 
                                     TextInput::make('discount_price')
                                         ->label('Discount Price')
@@ -254,7 +254,7 @@ class ProductForm
                                         ->live(onBlur: true)
                                         ->dehydrated(false)
                                         ->afterStateHydrated(function (TextInput $component, $get, $record): void {
-                                            if (! $record) {
+                                            if (!$record) {
                                                 return;
                                             }
                                             $reg = Money::toTaka((int) ($record->price ?? 0));
@@ -298,13 +298,13 @@ class ProductForm
                                         ->numeric()
                                         ->minValue(0)
                                         ->default(0)
-                                        ->required(fn ($get) => $get('product_type') !== 'variable'),
+                                        ->required(fn($get) => $get('product_type') !== 'variable'),
                                 ]),
 
                             Section::make('Variation options')
                                 ->description('Define option names and all values once. Example: Color = Red, Blue and Size = M, L.')
                                 ->icon('heroicon-o-adjustments-horizontal')
-                                ->visible(fn ($get) => $get('product_type') === 'variable')
+                                ->visible(fn($get) => $get('product_type') === 'variable')
                                 ->schema([
                                     Repeater::make('variation_options')
                                         ->hiddenLabel()
@@ -314,7 +314,7 @@ class ProductForm
                                         ->required()
                                         ->reorderable()
                                         ->addActionLabel('Add another option')
-                                        ->itemLabel(fn (array $state) => $state['name'] ?? 'New option')
+                                        ->itemLabel(fn(array $state) => $state['name'] ?? 'New option')
                                         ->live()
                                         ->afterStateUpdated(function ($state, $get, $set): void {
                                             $set('variants', self::syncVariantOptionRows(
@@ -340,7 +340,7 @@ class ProductForm
                             Section::make('Variations')
                                 ->description('Add a sellable combination, choose its option values, then enter price and stock.')
                                 ->icon('heroicon-o-rectangle-stack')
-                                ->visible(fn ($get) => $get('product_type') === 'variable')
+                                ->visible(fn($get) => $get('product_type') === 'variable')
                                 ->schema([
                                     Repeater::make('variants')
                                         ->relationship()
@@ -374,12 +374,12 @@ class ProductForm
 
                                             Repeater::make('attributes')
                                                 ->label('Options')
-                                                ->default(fn ($get) => self::attributeRows([], (array) $get('../../variation_options')))
-                                                ->formatStateUsing(fn ($state, $get) => self::attributeRows(
+                                                ->default(fn($get) => self::attributeRows([], (array) $get('../../variation_options')))
+                                                ->formatStateUsing(fn($state, $get) => self::attributeRows(
                                                     (array) ($state ?? []),
                                                     (array) $get('../../variation_options'),
                                                 ))
-                                                ->dehydrateStateUsing(fn ($state, $get) => self::rowsToAttributes(
+                                                ->dehydrateStateUsing(fn($state, $get) => self::rowsToAttributes(
                                                     (array) ($state ?? []),
                                                     (array) $get('../../variation_options'),
                                                 ))
@@ -387,7 +387,7 @@ class ProductForm
                                                 ->deletable(false)
                                                 ->reorderable(false)
                                                 ->columns(2)
-                                                ->itemLabel(fn (array $state) => $state['name'] ?? 'Option')
+                                                ->itemLabel(fn(array $state) => $state['name'] ?? 'Option')
                                                 ->schema([
                                                     TextInput::make('name')
                                                         ->label('Option')
@@ -395,7 +395,7 @@ class ProductForm
 
                                                     Select::make('value')
                                                         ->label('Choose value')
-                                                        ->options(fn ($get) => self::valuesForOption(
+                                                        ->options(fn($get) => self::valuesForOption(
                                                             (string) $get('name'),
                                                             (array) $get('../../../../variation_options'),
                                                         ))
@@ -412,7 +412,7 @@ class ProductForm
                                                 ->minValue(0)
                                                 ->required()
                                                 ->live(onBlur: true)
-                                                ->formatStateUsing(fn ($state) => $state === null ? null : Money::toTaka((int) $state))
+                                                ->formatStateUsing(fn($state) => $state === null ? null : Money::toTaka((int) $state))
                                                 ->afterStateUpdated(function ($state, $get, $set): void {
                                                     $reg = (float) ($state ?? 0);
                                                     $disc = $get('variant_discount_price');
@@ -420,7 +420,7 @@ class ProductForm
                                                         $set('discount_percentage', max(0, min(99, round((($reg - (float) $disc) / $reg) * 100, 2))));
                                                     }
                                                 })
-                                                ->dehydrateStateUsing(fn ($state) => blank($state) ? null : Money::toPoisha($state))
+                                                ->dehydrateStateUsing(fn($state) => blank($state) ? null : Money::toPoisha($state))
                                                 ->columnSpan(2),
 
                                             TextInput::make('variant_discount_price')
@@ -454,10 +454,10 @@ class ProductForm
                                                 ->prefix('৳')
                                                 ->numeric()
                                                 ->minValue(0.01)
-                                                ->required(fn ($get) => (bool) $get('../../is_wholesale'))
-                                                ->visible(fn ($get) => (bool) $get('../../is_wholesale'))
-                                                ->formatStateUsing(fn ($state) => $state === null ? null : Money::toTaka((int) $state))
-                                                ->dehydrateStateUsing(fn ($state) => blank($state) ? null : Money::toPoisha($state))
+                                                ->required(fn($get) => (bool) $get('../../is_wholesale'))
+                                                ->visible(fn($get) => (bool) $get('../../is_wholesale'))
+                                                ->formatStateUsing(fn($state) => $state === null ? null : Money::toTaka((int) $state))
+                                                ->dehydrateStateUsing(fn($state) => blank($state) ? null : Money::toPoisha($state))
                                                 ->columnSpan(2),
 
                                             TextInput::make('discount_percentage')
@@ -556,7 +556,7 @@ class ProductForm
                                     DateTimePicker::make('featured_promo_ends_at')
                                         ->label('Featured Promotion Date & Time (Optional)')
                                         ->native(false)
-                                        ->visible(fn ($get) => (bool) $get('is_featured_promo'))
+                                        ->visible(fn($get) => (bool) $get('is_featured_promo'))
                                         ->helperText('Optional: Set end date & time to show countdown timer. Leave blank to hide the timer completely.'),
 
                                     Toggle::make('is_flash_sale')
@@ -566,7 +566,7 @@ class ProductForm
                                     DateTimePicker::make('flash_sale_ends_at')
                                         ->label('Flash sale ends')
                                         ->native(false)
-                                        ->visible(fn ($get) => (bool) $get('is_flash_sale'))
+                                        ->visible(fn($get) => (bool) $get('is_flash_sale'))
                                         ->helperText('Leave blank to run until you turn it off.'),
                                 ]),
 
@@ -585,18 +585,18 @@ class ProductForm
                                         ->minValue(2)
                                         ->maxValue(10000)
                                         ->default(10)
-                                        ->required(fn ($get) => (bool) $get('is_wholesale'))
-                                        ->visible(fn ($get) => (bool) $get('is_wholesale')),
+                                        ->required(fn($get) => (bool) $get('is_wholesale'))
+                                        ->visible(fn($get) => (bool) $get('is_wholesale')),
 
                                     TextInput::make('wholesale_price')
                                         ->label('Wholesale unit price')
                                         ->prefix('৳')
                                         ->numeric()
                                         ->minValue(0.01)
-                                        ->required(fn ($get) => (bool) $get('is_wholesale') && $get('product_type') !== 'variable')
-                                        ->visible(fn ($get) => (bool) $get('is_wholesale') && $get('product_type') !== 'variable')
-                                        ->formatStateUsing(fn ($state) => $state === null ? null : Money::toTaka((int) $state))
-                                        ->dehydrateStateUsing(fn ($state) => blank($state) ? null : Money::toPoisha($state)),
+                                        ->required(fn($get) => (bool) $get('is_wholesale') && $get('product_type') !== 'variable')
+                                        ->visible(fn($get) => (bool) $get('is_wholesale') && $get('product_type') !== 'variable')
+                                        ->formatStateUsing(fn($state) => $state === null ? null : Money::toTaka((int) $state))
+                                        ->dehydrateStateUsing(fn($state) => blank($state) ? null : Money::toPoisha($state)),
                                 ]),
                         ])->columnSpan(['xl' => 1]),
                     ]),
@@ -619,12 +619,12 @@ class ProductForm
             }
 
             $value = collect($attributes)->first(
-                fn ($value, $existingName) => mb_strtolower(trim((string) $existingName)) === mb_strtolower($name),
+                fn($value, $existingName) => mb_strtolower(trim((string) $existingName)) === mb_strtolower($name),
             );
             $rows[] = ['name' => $name, 'value' => filled($value) ? $value : null];
         }
 
-        if ($rows === [] && ! array_is_list($state)) {
+        if ($rows === [] && !array_is_list($state)) {
             foreach ($state as $name => $value) {
                 $rows[] = ['name' => $name, 'value' => $value];
             }
@@ -640,16 +640,16 @@ class ProductForm
     public static function rowsToAttributes(array $rows, array $options = []): array
     {
         $containsFormRows = collect($rows)->contains(
-            fn ($row) => is_array($row) && (array_key_exists('name', $row) || array_key_exists('value', $row)),
+            fn($row) => is_array($row) && (array_key_exists('name', $row) || array_key_exists('value', $row)),
         );
 
-        if (! $containsFormRows) {
+        if (!$containsFormRows) {
             return $rows;
         }
 
         $attributes = [];
         foreach (array_values($rows) as $index => $row) {
-            if (! is_array($row)) {
+            if (!is_array($row)) {
                 continue;
             }
 
@@ -667,11 +667,11 @@ class ProductForm
     public static function valuesForOption(string $name, array $options): array
     {
         $option = collect($options)->first(
-            fn ($option) => mb_strtolower(trim((string) ($option['name'] ?? ''))) === mb_strtolower(trim($name)),
+            fn($option) => mb_strtolower(trim((string) ($option['name'] ?? ''))) === mb_strtolower(trim($name)),
         );
 
         return collect((array) ($option['values'] ?? []))
-            ->mapWithKeys(fn ($value) => [(string) $value => (string) $value])
+            ->mapWithKeys(fn($value) => [(string) $value => (string) $value])
             ->all();
     }
 

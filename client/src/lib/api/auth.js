@@ -1,6 +1,8 @@
 import { apiFetch, getToken, setToken } from "./client";
 
 const USER_KEY = "classybazar-user";
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://api.classybazarbd.com/api";
 
 export function getStoredUser() {
   if (typeof window === "undefined") return null;
@@ -30,6 +32,14 @@ export function isAuthenticated() {
   return Boolean(getToken());
 }
 
+/** Send a 6-digit OTP to an email address or Bangladeshi mobile number. */
+export function sendOtp({ identifier, purpose = "register" }) {
+  return apiFetch("/auth/send-otp", {
+    method: "POST",
+    body: { identifier, purpose },
+  });
+}
+
 export async function register(payload) {
   const data = await apiFetch("/auth/register", {
     method: "POST",
@@ -51,22 +61,34 @@ export async function login(identifier, password) {
   return data.user;
 }
 
-/** Sign in or register using a Bangladeshi mobile phone number. */
-export async function phoneLogin({ phone, name, password } = {}) {
+/** Sign in or register using a Bangladeshi mobile phone number (+ OTP when enabled). */
+export async function phoneLogin({ phone, name, password, otp_code } = {}) {
   const data = await apiFetch("/auth/phone", {
     method: "POST",
-    body: { phone, name, password },
+    body: { phone, name, password, otp_code },
   });
   setToken(data.token);
   setStoredUser(data.user);
   return data.user;
 }
 
-/** Sign in or register using a Google account. */
-export async function googleLogin({ email, name, google_id, avatar, credential } = {}) {
+/** 1-Click redirect to Google OAuth 2.0 (no popup form). */
+export function getGoogleRedirectUrl(mode = "login") {
+  const base = API_BASE_URL.replace(/\/+$/, "");
+  return `${base}/auth/google/redirect?mode=${encodeURIComponent(mode)}`;
+}
+
+/** Complete sign-in after Google OAuth callback returns a Sanctum token. */
+export async function completeOAuthToken(token) {
+  setToken(token);
+  return me();
+}
+
+/** Verify a Google Identity Services (GIS) JWT credential if used. */
+export async function googleLogin({ credential } = {}) {
   const data = await apiFetch("/auth/google", {
     method: "POST",
-    body: { email, name, google_id, avatar, credential },
+    body: { credential },
   });
   setToken(data.token);
   setStoredUser(data.user);

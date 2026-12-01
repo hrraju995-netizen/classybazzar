@@ -41,14 +41,14 @@ class OrdersTable
                     ->label('')
                     ->state(function (Order $record): ?string {
                         $item = $record->items()->with(['variant', 'product'])->first();
-                        if (! $item) {
+                        if (!$item) {
                             return null;
                         }
 
                         return Media::url(
                             $item->thumbnail
-                                ?: $item->variant?->image
-                                ?: $item->product?->thumbnail
+                            ?: $item->variant?->image
+                            ?: $item->product?->thumbnail
                         );
                     })
                     ->square()
@@ -67,7 +67,7 @@ class OrdersTable
                     ->label('Customer')
                     ->searchable()
                     ->weight('medium')
-                    ->description(fn ($record) => $record->phone),
+                    ->description(fn($record) => $record->phone),
 
                 TextColumn::make('items_count')
                     ->label('Items')
@@ -79,19 +79,19 @@ class OrdersTable
                     ->weight('bold')
                     ->color('success')
                     ->sortable()
-                    ->formatStateUsing(fn ($state) => Money::format((int) $state)),
+                    ->formatStateUsing(fn($state) => Money::format((int) $state)),
 
                 TextColumn::make('shipping_area')
                     ->label('Area')
                     ->badge()
-                    ->color(fn ($state) => $state === 'inside' ? 'info' : 'warning')
-                    ->formatStateUsing(fn ($state) => CartService::shippingAreaLabel((string) $state))
+                    ->color(fn($state) => $state === 'inside' ? 'info' : 'warning')
+                    ->formatStateUsing(fn($state) => CartService::shippingAreaLabel((string) $state))
                     ->toggleable(),
 
                 TextColumn::make('status')
                     ->badge()
-                    ->formatStateUsing(fn ($state) => Order::STATUS_LABELS[$state] ?? $state)
-                    ->color(fn (string $state) => match ($state) {
+                    ->formatStateUsing(fn($state) => Order::STATUS_LABELS[$state] ?? $state)
+                    ->color(fn(string $state) => match ($state) {
                         'pending' => 'gray',
                         'confirmed', 'processing' => 'info',
                         'in_transit', 'out_for_delivery' => 'warning',
@@ -103,14 +103,14 @@ class OrdersTable
                 TextColumn::make('payment_method')
                     ->label('Payment')
                     ->badge()
-                    ->formatStateUsing(fn ($state) => strtoupper((string) $state))
-                    ->description(fn (Order $record) => $record->transaction_id ? "Trx: {$record->transaction_id}" : ($record->payment_number ? "From: {$record->payment_number}" : null))
+                    ->formatStateUsing(fn($state) => strtoupper((string) $state))
+                    ->description(fn(Order $record) => $record->transaction_id ? "Trx: {$record->transaction_id}" : ($record->payment_number ? "From: {$record->payment_number}" : null))
                     ->toggleable(),
 
                 TextColumn::make('courier')
                     ->badge()
                     ->placeholder('Not sent')
-                    ->description(fn ($record) => $record->courier_consignment_id)
+                    ->description(fn($record) => $record->courier_consignment_id)
                     ->toggleable(),
 
                 TextColumn::make('created_at')
@@ -129,7 +129,7 @@ class OrdersTable
 
                 Filter::make('wholesale')
                     ->label('Contains wholesale items')
-                    ->query(fn ($query) => $query->whereHas('items', fn ($items) => $items->where('pricing_type', 'wholesale'))),
+                    ->query(fn($query) => $query->whereHas('items', fn($items) => $items->where('pricing_type', 'wholesale'))),
             ])
             ->recordActions([
                 ViewAction::make(),
@@ -138,19 +138,20 @@ class OrdersTable
                     ->label('Invoice PDF')
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('info')
-                    ->url(fn (Order $record): string => route('admin.orders.invoice-pdf', ['order' => $record])),
+                    ->url(fn(Order $record): string => route('admin.orders.invoice-pdf', ['order' => $record]))
+                    ->openUrlInNewTab(),
 
                 Action::make('fraudCheck')
                     ->label('Fraud Check')
                     ->icon('heroicon-o-shield-check')
                     ->color('warning')
-                    ->modalHeading(fn (Order $record): string => 'Courier Fraud & Delivery Check — '.$record->phone)
+                    ->modalHeading(fn(Order $record): string => 'Courier Fraud & Delivery Check — ' . $record->phone)
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Close')
                     ->schema([
                         Placeholder::make('fraud_report')
                             ->hiddenLabel()
-                            ->content(fn (Order $record): HtmlString => self::renderFraudReportHtml(
+                            ->content(fn(Order $record): HtmlString => self::renderFraudReportHtml(
                                 app(CourierManager::class)->fraudReport((string) $record->phone)
                             )),
                     ]),
@@ -159,8 +160,8 @@ class OrdersTable
                     ->label('Send to courier')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('success')
-                    ->visible(fn (Order $record) => blank($record->courier_consignment_id)
-                        && ! in_array($record->status, ['cancelled', 'returned', 'delivered'], true))
+                    ->visible(fn(Order $record) => blank($record->courier_consignment_id)
+                        && !in_array($record->status, ['cancelled', 'returned', 'delivered'], true))
                     ->schema([
                         Select::make('courier')
                             ->label('Courier')
@@ -180,29 +181,29 @@ class OrdersTable
 
                         Select::make('city_id')
                             ->label('Pathao Recipient City')
-                            ->options(fn () => app(PathaoCourier::class)->cityOptions())
-                            ->default(fn () => (int) (Setting::get('courier.pathao.city_id') ?: 1))
+                            ->options(fn() => app(PathaoCourier::class)->cityOptions())
+                            ->default(fn() => (int) (Setting::get('courier.pathao.city_id') ?: 1))
                             ->searchable()
                             ->native(false)
                             ->live()
-                            ->afterStateUpdated(fn ($set) => $set('zone_id', null))
-                            ->visible(fn ($get) => $get('courier') === 'pathao'),
+                            ->afterStateUpdated(fn($set) => $set('zone_id', null))
+                            ->visible(fn($get) => $get('courier') === 'pathao'),
 
                         Select::make('zone_id')
                             ->label('Pathao Recipient Zone')
-                            ->options(fn ($get) => app(PathaoCourier::class)->zoneOptions((int) ($get('city_id') ?: 1)))
-                            ->default(fn () => (int) (Setting::get('courier.pathao.zone_id') ?: 1))
+                            ->options(fn($get) => app(PathaoCourier::class)->zoneOptions((int) ($get('city_id') ?: 1)))
+                            ->default(fn() => (int) (Setting::get('courier.pathao.zone_id') ?: 1))
                             ->searchable()
                             ->native(false)
-                            ->visible(fn ($get) => $get('courier') === 'pathao'),
+                            ->visible(fn($get) => $get('courier') === 'pathao'),
                     ])
                     ->modalDescription('A consignment will be created and the order marked as In Transit.')
                     ->action(function (Order $record, array $data, CourierManager $couriers) {
                         $available = $couriers->available();
-                        if (! isset($available[$data['courier']])) {
+                        if (!isset($available[$data['courier']])) {
                             Notification::make()->danger()
-                                ->title(ucfirst($data['courier']).' is not configured yet')
-                                ->body('Go to Site Settings -> Courier API and save your '.ucfirst($data['courier']).' credentials first.')
+                                ->title(ucfirst($data['courier']) . ' is not configured yet')
+                                ->body('Go to Site Settings -> Courier API and save your ' . ucfirst($data['courier']) . ' credentials first.')
                                 ->persistent()
                                 ->send();
 
@@ -214,7 +215,7 @@ class OrdersTable
                                 'city_id' => $data['city_id'] ?? null,
                                 'zone_id' => $data['zone_id'] ?? null,
                             ]);
-                        } catch (CourierException|\Throwable $e) {
+                        } catch (CourierException | \Throwable $e) {
                             Notification::make()->danger()
                                 ->title('Could not create the consignment')
                                 ->body($e->getMessage())
@@ -226,7 +227,7 @@ class OrdersTable
 
                         Notification::make()->success()
                             ->title('Consignment created')
-                            ->body('Tracking: '.($result->trackingCode ?? $result->consignmentId))
+                            ->body('Tracking: ' . ($result->trackingCode ?? $result->consignmentId))
                             ->send();
                     }),
 
@@ -239,16 +240,16 @@ class OrdersTable
                             ->label('New status')
                             ->options(Order::STATUS_LABELS)
                             ->required()
-                            ->default(fn ($record) => $record->status),
+                            ->default(fn($record) => $record->status),
 
                         TextInput::make('carrier')
                             ->label('Courier')
                             ->placeholder('Steadfast / Pathao / RedX')
-                            ->default(fn ($record) => $record->carrier),
+                            ->default(fn($record) => $record->carrier),
 
                         TextInput::make('tracking_code')
                             ->label('Consignment ID')
-                            ->default(fn ($record) => $record->tracking_code),
+                            ->default(fn($record) => $record->tracking_code),
 
                         Textarea::make('description')
                             ->label('Note for the customer')
@@ -281,7 +282,7 @@ class OrdersTable
                         $ids = $records->pluck('id')->all();
                         if ($ids !== []) {
                             Order::query()->whereIn('id', $ids)->delete();
-                            Notification::make()->success()->title(count($ids).' order(s) deleted')->send();
+                            Notification::make()->success()->title(count($ids) . ' order(s) deleted')->send();
                         }
                     })
                     ->deselectRecordsAfterCompletion(),
@@ -291,16 +292,10 @@ class OrdersTable
                         ->label('Download Invoices (PDF)')
                         ->icon('heroicon-o-arrow-down-tray')
                         ->color('info')
-                        ->action(function (Collection $records, OrderInvoicePdfService $pdf) {
-                            $records->loadMissing(['items']);
-                            $binary = $pdf->renderMultiPdf($records);
-                            $filename = 'Invoices-'.now()->format('Ymd-His').'-('.$records->count().').pdf';
+                        ->action(function (Collection $records) {
+                            $ids = $records->pluck('id')->implode(',');
 
-                            return response()->streamDownload(function () use ($binary): void {
-                                echo $binary;
-                            }, $filename, [
-                                'Content-Type' => 'application/pdf',
-                            ]);
+                            return redirect()->to(route('admin.orders.bulk-invoices', ['ids' => $ids]));
                         })
                         ->deselectRecordsAfterCompletion(),
 
@@ -325,10 +320,10 @@ class OrdersTable
                         ->modalDescription('All eligible orders will be pushed to the chosen courier and marked as In Transit. Orders already sent or cancelled/delivered will be skipped.')
                         ->action(function (Collection $records, array $data, CourierManager $couriers): void {
                             $available = $couriers->available();
-                            if (! isset($available[$data['courier']])) {
+                            if (!isset($available[$data['courier']])) {
                                 Notification::make()->danger()
                                     ->title('Courier not configured')
-                                    ->body('Please enable and enter API credentials for '.ucfirst($data['courier']).' in Settings -> Integrations first.')
+                                    ->body('Please enable and enter API credentials for ' . ucfirst($data['courier']) . ' in Settings -> Integrations first.')
                                     ->persistent()
                                     ->send();
 
@@ -357,14 +352,14 @@ class OrdersTable
 
                             if ($sent > 0) {
                                 Notification::make()->success()
-                                    ->title("{$sent} order(s) sent to ".ucfirst($data['courier']))
+                                    ->title("{$sent} order(s) sent to " . ucfirst($data['courier']))
                                     ->body($skipped > 0 ? "{$skipped} already sent or ineligible order(s) were skipped." : null)
                                     ->send();
                             }
 
                             if (count($errors) > 0) {
                                 Notification::make()->danger()
-                                    ->title(count($errors).' order(s) failed to send')
+                                    ->title(count($errors) . ' order(s) failed to send')
                                     ->body(implode("\n", array_slice($errors, 0, 5)))
                                     ->persistent()
                                     ->send();
@@ -397,7 +392,7 @@ class OrdersTable
                             }
 
                             Notification::make()->success()
-                                ->title($records->count().' order(s) updated to '.(Order::STATUS_LABELS[$data['status']] ?? $data['status']))
+                                ->title($records->count() . ' order(s) updated to ' . (Order::STATUS_LABELS[$data['status']] ?? $data['status']))
                                 ->send();
                         })
                         ->deselectRecordsAfterCompletion(),
@@ -417,17 +412,17 @@ class OrdersTable
         $sf = $report['steadfast'] ?? [];
         $pt = $report['pathao'] ?? [];
 
-        $rateText = $summary['success_rate'] !== null ? $summary['success_rate'].'%' : 'N/A';
+        $rateText = $summary['success_rate'] !== null ? $summary['success_rate'] . '%' : 'N/A';
         $riskColor = e((string) ($summary['risk_color'] ?? '#64748b'));
         $riskLabel = e((string) ($summary['risk_label'] ?? 'Unknown'));
 
-        $sfNote = ! ($sf['configured'] ?? false)
+        $sfNote = !($sf['configured'] ?? false)
             ? '<span style="color:#94a3b8;font-size:11px;">(API key not set)</span>'
-            : (! ($sf['ok'] ?? false) ? '<span style="color:#f87171;font-size:11px;">('.e((string) ($sf['message'] ?? 'Error')).')</span>' : '');
+            : (!($sf['ok'] ?? false) ? '<span style="color:#f87171;font-size:11px;">(' . e((string) ($sf['message'] ?? 'Error')) . ')</span>' : '');
 
-        $ptNote = ! ($pt['configured'] ?? false)
+        $ptNote = !($pt['configured'] ?? false)
             ? '<span style="color:#94a3b8;font-size:11px;">(API key not set)</span>'
-            : (! ($pt['ok'] ?? false) ? '<span style="color:#f87171;font-size:11px;">('.e((string) ($pt['message'] ?? 'Error')).')</span>' : '');
+            : (!($pt['ok'] ?? false) ? '<span style="color:#f87171;font-size:11px;">(' . e((string) ($pt['message'] ?? 'Error')) . ')</span>' : '');
 
         $html = <<<HTML
         <div style="font-size:13px;line-height:1.5;">

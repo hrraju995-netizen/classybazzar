@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import main_logo from '../../../public/main-logo.png';
 import AuthForm from '@/components/AuthForm';
+import { getSettingsSafe } from '@/lib/api/misc';
 
 export const metadata = {
   title: 'Signup || classyBazar',
@@ -10,7 +11,9 @@ export const metadata = {
   },
 };
 
-const SignUp = () => {
+const SignUp = async () => {
+  const settings = await getSettingsSafe();
+
   return (
     <section className="px-5">
       <div className="container mx-auto">
@@ -24,7 +27,7 @@ const SignUp = () => {
               className="w-full max-w-[300px] md:max-w-[500px] lg:max-w-[950px] h-auto object-contain"
             />
           </div>
-          <AuthForm mode="signup" />
+          <AuthForm mode="signup" settings={settings} />
         </div>
       </div>
     </section>

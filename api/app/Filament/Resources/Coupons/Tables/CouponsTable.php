@@ -2,13 +2,17 @@
 
 namespace App\Filament\Resources\Coupons\Tables;
 
+use App\Models\Coupon;
 use App\Support\Money;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 
 class CouponsTable
 {
@@ -63,10 +67,44 @@ class CouponsTable
             ])
             ->recordActions([
                 EditAction::make(),
+                DeleteAction::make(),
             ])
             ->toolbarActions([
+                BulkAction::make('deleteSelectedCoupons')
+                    ->label('Delete Selected')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->button()
+                    ->requiresConfirmation()
+                    ->modalHeading('Delete selected coupons?')
+                    ->modalDescription('Are you sure you want to permanently delete all selected promo codes?')
+                    ->modalSubmitActionLabel('Yes, Delete All Selected')
+                    ->action(function (Collection $records): void {
+                        $ids = $records->pluck('id')->all();
+                        if ($ids !== []) {
+                            Coupon::query()->whereIn('id', $ids)->delete();
+                            Notification::make()
+                                ->success()
+                                ->title(count($ids).' coupon(s) deleted successfully')
+                                ->send();
+                        }
+                    })
+                    ->deselectRecordsAfterCompletion(),
+
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    BulkAction::make('activateCoupons')
+                        ->label('Activate')
+                        ->icon('heroicon-o-check-circle')
+                        ->color('success')
+                        ->action(fn (Collection $records) => $records->each->update(['is_active' => true]))
+                        ->deselectRecordsAfterCompletion(),
+
+                    BulkAction::make('deactivateCoupons')
+                        ->label('Deactivate')
+                        ->icon('heroicon-o-x-circle')
+                        ->color('warning')
+                        ->action(fn (Collection $records) => $records->each->update(['is_active' => false]))
+                        ->deselectRecordsAfterCompletion(),
                 ]),
             ]);
     }

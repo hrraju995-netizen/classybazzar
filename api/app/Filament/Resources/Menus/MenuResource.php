@@ -26,6 +26,11 @@ class MenuResource extends Resource
 
     protected static ?string $navigationLabel = 'Menus';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->hasAdminPermission('menus');
+    }
+
     public const LOCATIONS = [
         'header' => 'Header (Main navigation)',
         'footer_support' => 'Footer — Support column',

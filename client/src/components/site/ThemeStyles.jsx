@@ -21,6 +21,14 @@ const ThemeStyles = ({ theme = {} }) => {
     fontBody = 'Inter',
   } = theme;
 
+  const uniqueFonts = [...new Set([fontHeading, fontBody].filter(Boolean))];
+  const googleFontQuery = uniqueFonts
+    .map((f) => `family=${encodeURIComponent(f)}:wght@400;500;600;700`)
+    .join('&');
+  const googleFontHref = uniqueFonts.length
+    ? `https://fonts.googleapis.com/css2?${googleFontQuery}&display=swap`
+    : null;
+
   const css = `
     :root {
       --color-primary: ${primaryColor};
@@ -40,20 +48,35 @@ const ThemeStyles = ({ theme = {} }) => {
       --color-body-bg: ${bodyBackground};
       --color-card-bg: ${cardBackground};
       --color-text: ${textColor};
-      --font-heading: '${fontHeading}', var(--font-poppins), sans-serif;
-      --font-body: '${fontBody}', var(--font-inter), sans-serif;
+      --font-heading: '${fontHeading}', sans-serif;
+      --font-body: '${fontBody}', sans-serif;
+      --font-poppins: '${fontBody}', sans-serif;
+      --font-inter: '${fontBody}', sans-serif;
+    }
+    body, .font-poppins, .font-sans, .font-inter {
+      font-family: var(--font-body) !important;
     }
     body {
       background-color: var(--color-body-bg);
       color: var(--color-text);
-      font-family: var(--font-body);
     }
     h1, h2, h3, h4, h5, h6 {
-      font-family: var(--font-heading);
+      font-family: var(--font-heading) !important;
+    }
+    /* Global Button Hover Colour from Theme & Colours (#15) */
+    button[class*="bg-[var(--color-button)]"]:hover,
+    a[class*="bg-[var(--color-button)]"]:hover,
+    .btn-theme:hover {
+      background-color: var(--color-button-hover) !important;
     }
   `;
 
-  return <style dangerouslySetInnerHTML={{ __html: css }} />;
+  return (
+    <>
+      {googleFontHref && <link rel="stylesheet" href={googleFontHref} />}
+      <style dangerouslySetInnerHTML={{ __html: css }} />
+    </>
+  );
 };
 
 export default ThemeStyles;

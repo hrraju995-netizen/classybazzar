@@ -22,6 +22,11 @@ class ContactMessageResource extends Resource
 
     protected static ?int $navigationSort = 5;
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->hasAdminPermission('messages');
+    }
+
     public static function getNavigationBadge(): ?string
     {
         $unread = static::getModel()::where('is_read', false)->count();

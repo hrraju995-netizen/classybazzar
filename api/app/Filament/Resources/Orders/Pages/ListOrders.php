@@ -22,26 +22,26 @@ class ListOrders extends ListRecords
             'all' => Tab::make('All'),
 
             'new' => Tab::make('New')
-                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'pending'))
-                ->badge(fn () => Order::where('status', 'pending')->count())
+                ->modifyQueryUsing(fn(Builder $query) => $query->where('status', 'pending'))
+                ->badge(fn() => Order::where('status', 'pending')->count())
                 ->badgeColor('warning'),
 
             'processing' => Tab::make('Processing')
-                ->modifyQueryUsing(fn (Builder $query) => $query->whereIn('status', ['confirmed', 'processing']))
-                ->badge(fn () => Order::whereIn('status', ['confirmed', 'processing'])->count()),
+                ->modifyQueryUsing(fn(Builder $query) => $query->whereIn('status', ['confirmed', 'processing']))
+                ->badge(fn() => Order::whereIn('status', ['confirmed', 'processing'])->count()),
 
             'shipped' => Tab::make('Shipped')
-                ->modifyQueryUsing(fn (Builder $query) => $query->whereIn('status', ['in_transit', 'out_for_delivery']))
-                ->badge(fn () => Order::whereIn('status', ['in_transit', 'out_for_delivery'])->count()),
+                ->modifyQueryUsing(fn(Builder $query) => $query->whereIn('status', ['in_transit', 'out_for_delivery']))
+                ->badge(fn() => Order::whereIn('status', ['in_transit', 'out_for_delivery'])->count()),
 
             'delivered' => Tab::make('Delivered')
-                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'delivered'))
-                ->badge(fn () => Order::where('status', 'delivered')->count())
+                ->modifyQueryUsing(fn(Builder $query) => $query->where('status', 'delivered'))
+                ->badge(fn() => Order::where('status', 'delivered')->count())
                 ->badgeColor('success'),
 
             'cancelled' => Tab::make('Cancelled')
-                ->modifyQueryUsing(fn (Builder $query) => $query->whereIn('status', ['cancelled', 'returned']))
-                ->badge(fn () => Order::whereIn('status', ['cancelled', 'returned'])->count())
+                ->modifyQueryUsing(fn(Builder $query) => $query->whereIn('status', ['cancelled', 'returned']))
+                ->badge(fn() => Order::whereIn('status', ['cancelled', 'returned'])->count())
                 ->badgeColor('danger'),
         ];
     }

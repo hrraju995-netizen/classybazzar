@@ -47,6 +47,7 @@ class RegisterRequest extends FormRequest
             'email' => ['nullable', 'required_without:phone', 'email', 'max:180', 'unique:users,email'],
             'phone' => ['nullable', 'required_without:email', 'string', 'regex:/^01[3-9]\d{8}$/', 'unique:users,phone'],
             'password' => ['required', 'confirmed', Password::min(6)],
+            'otp_code' => ['nullable', 'string', 'max:12'],
             'address' => ['nullable', 'string', 'max:500'],
             'city' => ['nullable', 'string', 'max:100'],
         ];
@@ -65,8 +66,12 @@ class RegisterRequest extends FormRequest
 
     protected function normalizePhone(string $value): string
     {
-        $digits = preg_replace('/\D/', '', $value);
+        $ascii = strtr($value, [
+            '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4',
+            '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9',
+        ]);
+        $digits = preg_replace('/\D/', '', $ascii);
 
-        return preg_replace('/^88(?=01)/', '', (string) $digits);
+        return (string) preg_replace('/^88(?=01)/', '', (string) $digits);
     }
 }

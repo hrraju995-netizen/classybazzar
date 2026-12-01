@@ -35,11 +35,12 @@ class OrderService
             }
 
             if (! $userId && filled($data['phone'] ?? null)) {
-                $customer = User::query()->where('phone', $data['phone'])->first();
+                $primaryPhone = substr(trim(explode(',', (string) $data['phone'])[0]), 0, 20);
+                $customer = User::query()->where('phone', $primaryPhone)->first();
                 if (! $customer) {
                     $customer = User::create([
                         'name' => $data['customer_name'],
-                        'phone' => $data['phone'],
+                        'phone' => $primaryPhone,
                         'email' => null,
                         'address' => $data['address'] ?? null,
                         'password' => Str::random(16),

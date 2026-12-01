@@ -16,6 +16,7 @@ use Filament\Actions\Action;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Filament\Forms\Components\ColorPicker;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -58,6 +59,7 @@ class ManageSettings extends Page implements HasForms
         'payments' => ['label' => 'Payment Methods', 'icon' => 'heroicon-o-credit-card', 'sort' => 96],
         'tracking' => ['label' => 'Pixels & Tracking', 'icon' => 'heroicon-o-chart-bar', 'sort' => 97],
         'couriers' => ['label' => 'Courier API', 'icon' => 'heroicon-o-paper-airplane', 'sort' => 98],
+        'auth-otp' => ['label' => 'Auth, Google & OTP', 'icon' => 'heroicon-o-shield-check', 'sort' => 99],
     ];
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCog6Tooth;
@@ -68,9 +70,18 @@ class ManageSettings extends Page implements HasForms
     public ?array $data = [];
     public string $section = 'branding';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->hasAdminPermission('settings');
+    }
+
     /** @return array<NavigationItem> */
     public static function getNavigationItems(): array
     {
+        if (! static::canAccess()) {
+            return [];
+        }
+
         $items = [];
 
         foreach (self::SETTINGS_SECTIONS as $section => $configuration) {
@@ -154,6 +165,8 @@ class ManageSettings extends Page implements HasForms
             'home.category_ids' => [],
             'home.sections' => $this->defaultHomeSections(),
             'home.support_items' => $this->defaultSupportItems(),
+            'home.flash_sale_starts_at' => '',
+            'home.flash_sale_ends_at' => '',
 
             'contact.phone' => '+880 1793-293600',
             'contact.email' => 'support@classybazar.com',
@@ -215,6 +228,15 @@ class ManageSettings extends Page implements HasForms
             'courier.pathao.zone_id' => '',
             'courier.pathao.delivery_type' => 48,
             'courier.pathao.default_weight' => 0.5,
+
+            'auth.require_email_otp' => true,
+            'auth.require_phone_otp' => true,
+            'auth.sms_provider' => 'bulksmsbd',
+            'auth.sms_api_key' => '',
+            'auth.sms_sender_id' => '',
+            'auth.sms_custom_url' => '',
+            'auth.google_client_id' => '',
+            'auth.google_client_secret' => '',
         ];
     }
 
@@ -246,9 +268,21 @@ class ManageSettings extends Page implements HasForms
         $data['site_favicon_upload'] = null;
         $data['theme_preset'] = '';
 
-        // Hydrate separate slide_1 .. slide_5 fields so each slide has its own independent inputs & uploader
+        // Normalize unlimited hero slides array for Repeater CRUD
         $slides = is_array($data['home_slides'] ?? null) ? array_values($data['home_slides']) : SettingController::defaultHomeSlides();
-        $data = array_merge($data, $this->unpackSlidesToFields($slides));
+        $data['home_slides'] = array_values(array_map(function ($s) {
+            $s = is_array($s) ? $s : [];
+            $s['is_active'] = (bool) ($s['is_active'] ?? true);
+            $s['banner_mode'] = $s['banner_mode'] ?? 'custom_text';
+            $s['show_button'] = (bool) ($s['show_button'] ?? true);
+            $s['button_position'] = $s['button_position'] ?? 'bottom-left';
+            $s['button_x'] = isset($s['button_x']) ? (int) $s['button_x'] : 8;
+            $s['button_y'] = isset($s['button_y']) ? (int) $s['button_y'] : 78;
+            $s['overlay_opacity'] = isset($s['overlay_opacity']) ? (int) $s['overlay_opacity'] : 75;
+            $s['upload'] = null;
+
+            return $s;
+        }, $slides));
 
         foreach (['shipping_inside_dhaka', 'shipping_outside_dhaka', 'shipping_free_above'] as $field) {
             $data[$field] = Money::toTaka((int) ($data[$field] ?? 0));
@@ -393,6 +427,7 @@ class ManageSettings extends Page implements HasForms
             'payments' => $this->paymentsTab(),
             'tracking' => $this->trackingTab(),
             'couriers' => $this->couriersTab(),
+            'auth-otp' => $this->authOtpTab(),
             default => $this->brandingTab(),
         };
     }
@@ -401,13 +436,46 @@ class ManageSettings extends Page implements HasForms
     {
         $state = $this->form->getState();
 
-        if ($this->section === 'hero-slider') {
-            $slides = $this->packFieldsToSlides($state);
-            Setting::put('home.slides', $slides);
-
-            foreach ($this->unpackSlidesToFields($slides) as $k => $v) {
-                $this->data[$k] = $v;
+        if ($this->section === 'hero-slider' && isset($state['home_slides']) && is_array($state['home_slides'])) {
+            $slides = [];
+            foreach (array_values($state['home_slides']) as $idx => $s) {
+                if (! is_array($s)) {
+                    continue;
+                }
+                $uploaded = $s['upload'] ?? null;
+                if (is_array($uploaded)) {
+                    $uploaded = reset($uploaded) ?: null;
+                }
+                $image = filled($uploaded) ? (string) $uploaded : ($s['image'] ?? null);
+                if (blank($image) && blank($s['title'] ?? null)) {
+                    continue;
+                }
+                $mode = $s['banner_mode'] ?? 'custom_text';
+                $slides[] = [
+                    'image' => $image,
+                    'is_active' => (bool) ($s['is_active'] ?? true),
+                    'banner_mode' => $mode,
+                    'show_button' => (bool) ($s['show_button'] ?? true),
+                    'button_position' => $s['button_position'] ?? 'bottom-left',
+                    'button_x' => isset($s['button_x']) ? max(0, min(95, (int) $s['button_x'])) : 8,
+                    'button_y' => isset($s['button_y']) ? max(0, min(95, (int) $s['button_y'])) : 78,
+                    'eyebrow' => $mode === 'readymade' ? '' : ($s['eyebrow'] ?? ''),
+                    'title' => $mode === 'readymade' ? '' : ($s['title'] ?? ''),
+                    'description' => $mode === 'readymade' ? '' : ($s['description'] ?? ''),
+                    'button_label' => $s['button_label'] ?? 'Shop Now',
+                    'button_url' => $s['button_url'] ?? '/products',
+                    'secondary_button_label' => $mode === 'readymade' ? '' : ($s['secondary_button_label'] ?? ''),
+                    'secondary_button_url' => $mode === 'readymade' ? '' : ($s['secondary_button_url'] ?? ''),
+                    'text_align' => $s['text_align'] ?? 'left',
+                    'overlay_opacity' => $mode === 'readymade' ? 0 : (int) ($s['overlay_opacity'] ?? 75),
+                    'eyebrow_color' => $s['eyebrow_color'] ?? null,
+                    'title_color' => $s['title_color'] ?? null,
+                    'button_color' => $s['button_color'] ?? null,
+                    'button_text_color' => $s['button_text_color'] ?? null,
+                ];
             }
+            Setting::put('home.slides', $slides);
+            $this->data['home_slides'] = array_map(fn ($sl) => array_merge($sl, ['upload' => null]), $slides);
         }
 
         if (in_array($this->section, ['branding', 'logo-favicon'], true)) {
@@ -507,9 +575,7 @@ class ManageSettings extends Page implements HasForms
     {
         $defaults = SettingController::defaultHomeSlides();
         Setting::put('home.slides', $defaults);
-        foreach ($this->unpackSlidesToFields($defaults) as $k => $v) {
-            $this->data[$k] = $v;
-        }
+        $this->data['home_slides'] = array_map(fn ($s) => array_merge($s, ['upload' => null]), $defaults);
         app(StorefrontCache::class)->flush(['settings', 'home']);
         Notification::make()->success()->title('Default hero slides restored!')->send();
     }
@@ -706,16 +772,16 @@ class ManageSettings extends Page implements HasForms
     }
 
     /**
-     * Builds the global slider settings card + 5 separate, independent Slide cards
-     * so each slide's image and content can be changed individually without repeater lockups.
+     * Unlimited Hero Slider CRUD + Readymade Banner Mode (no text / no shadow + movable button)
+     * + Standard Text/Shadow Mode + Exact Size Measurement.
      *
      * @return array<int, Section>
      */
     protected function heroSliderSections(): array
     {
-        $sections = [
-            Section::make('Hero slider global settings')
-                ->description('Control overall slider behaviour on the homepage.')
+        return [
+            Section::make('Hero slider global settings & size guide')
+                ->description('Recommended Banner Size: 1200 × 450 px (or 1600 × 600 px, ~8:3 aspect ratio). Mobile view displays full width — keep important design elements inside the safe middle area. Formats: JPG, PNG, WebP up to 8 MB.')
                 ->icon('heroicon-o-adjustments-horizontal')
                 ->columns(3)
                 ->schema([
@@ -746,169 +812,227 @@ class ManageSettings extends Page implements HasForms
                         ->default(false)
                         ->columnSpan(2),
                 ]),
-        ];
 
-        for ($i = 1; $i <= self::SLIDE_COUNT; $i++) {
-            $sections[] = $this->singleSlideSection($i);
-        }
+            Section::make('Hero Banners (Unlimited CRUD — Add as many slides as you want)')
+                ->description('Add unlimited banners, drag to reorder, duplicate, enable/disable, or delete. Choose "Readymade Design Banner" when uploading pre-designed banners (e.g. from ChatGPT/Canva/Photoshop) so NO dark shadow or extra text covers your image — with an optional movable button!')
+                ->icon('heroicon-o-photo')
+                ->schema([
+                    Repeater::make('home_slides')
+                        ->hiddenLabel()
+                        ->reorderable()
+                        ->collapsible()
+                        ->cloneable()
+                        ->defaultItems(3)
+                        ->addActionLabel('Add New Hero Banner Slide')
+                        ->itemLabel(function (array $state): string {
+                            $mode = ($state['banner_mode'] ?? 'custom_text') === 'readymade' ? '[Readymade Image]' : '[Text + Overlay]';
+                            $status = ($state['is_active'] ?? true) ? 'Active ✅' : 'Hidden ❌';
+                            $title = trim((string) ($state['title'] ?? '')) ?: ($state['button_label'] ?? 'Banner Slide');
 
-        return $sections;
-    }
+                            return "{$mode} {$title} — {$status}";
+                        })
+                        ->schema([
+                            Grid::make(['default' => 1, 'xl' => 12])->schema([
+                                // Left: Image preview + Uploader with exact size measurements
+                                Group::make([
+                                    Hidden::make('image'),
 
-    protected function singleSlideSection(int $i): Section
-    {
-        $isOptional = $i > 3;
+                                    Placeholder::make('preview')
+                                        ->label('Banner Preview')
+                                        ->content(function ($get): HtmlString {
+                                            $uploaded = $get('upload');
+                                            if (is_array($uploaded)) {
+                                                $uploaded = reset($uploaded) ?: null;
+                                            }
+                                            $path = is_string($uploaded) && filled($uploaded)
+                                                ? $uploaded
+                                                : $get('image');
+                                            $url = Media::url(is_string($path) ? $path : null);
+                                            $isReadymade = ($get('banner_mode') ?? 'custom_text') === 'readymade';
 
-        return Section::make("Slide {$i}" . ($isOptional ? ' (Optional extra slide)' : ''))
-            ->description("Customize banner image, headline, subtitle, and buttons for Slide {$i}.")
-            ->icon('heroicon-o-photo')
-            ->collapsible()
-            ->collapsed($isOptional && blank($this->data["slide_{$i}_image"] ?? null))
-            ->schema([
-                Grid::make(['default' => 1, 'xl' => 12])
-                    ->schema([
-                        // Left column: Current image preview + fresh upload box
-                        Group::make([
-                            Hidden::make("slide_{$i}_image"),
+                                            if (! $url) {
+                                                return new HtmlString(
+                                                    '<div style="height:175px;border-radius:12px;border:2px dashed #64748b;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#94a3b8;font-size:12px;text-align:center;padding:12px;">'
+                                                    .'<strong>No banner image uploaded yet</strong>'
+                                                    .'<span style="margin-top:4px;">Recommended size: 1200 × 450 px (JPG / PNG / WebP)</span>'
+                                                    .'</div>'
+                                                );
+                                            }
 
-                            Placeholder::make("slide_{$i}_preview")
-                                ->label("Current Slide {$i} Image")
-                                ->content(function ($get) use ($i): HtmlString {
-                                    $uploaded = $get("slide_{$i}_upload");
-                                    if (is_array($uploaded)) {
-                                        $uploaded = reset($uploaded) ?: null;
-                                    }
-                                    $path = is_string($uploaded) && filled($uploaded)
-                                        ? $uploaded
-                                        : $get("slide_{$i}_image");
+                                            $overlayHtml = $isReadymade
+                                                ? ''
+                                                : '<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,0.72) 0%,rgba(0,0,0,0.15) 100%);display:flex;flex-direction:column;justify-content:flex-end;padding:14px;color:#fff;">'
+                                                    .'<strong style="font-size:15px;">'.e((string) ($get('title') ?: '')).'</strong>'
+                                                    .'</div>';
 
-                                    $url = Media::url(is_string($path) ? $path : null);
-                                    $title = e((string) ($get("slide_{$i}_title") ?: "Slide {$i}"));
-                                    $eyebrow = e((string) ($get("slide_{$i}_eyebrow") ?: ''));
+                                            return new HtmlString(
+                                                '<div style="position:relative;height:185px;border-radius:12px;overflow:hidden;border:1px solid #334155;background:#0f172a;">'
+                                                .'<img src="'.e($url).'" alt="Banner" style="width:100%;height:100%;object-fit:cover;display:block;" />'
+                                                .$overlayHtml
+                                                .'</div>'
+                                            );
+                                        }),
 
-                                    if (!$url) {
-                                        return new HtmlString(
-                                            '<div style="height:180px;border-radius:12px;border:2px dashed #cbd5e1;display:flex;align-items:center;justify-content:center;color:#64748b;font-weight:600;">No image uploaded for Slide ' . $i . ' yet</div>'
-                                        );
-                                    }
+                                    FileUpload::make('upload')
+                                        ->label('Upload / Replace Banner Image (1200 × 450 px)')
+                                        ->image()
+                                        ->disk('public')
+                                        ->directory('homepage/slides')
+                                        ->imagePreviewHeight('130')
+                                        ->maxSize(8192)
+                                        ->live()
+                                        ->afterStateUpdated(function ($state, $set): void {
+                                            if (is_string($state) && filled($state)) {
+                                                $set('image', $state);
+                                                $set('is_active', true);
+                                            }
+                                        })
+                                        ->helperText('Recommended size: 1200 × 450 px (or 1600 × 600 px, 8:3 ratio). Max 8 MB (JPG, PNG, WebP).'),
+                                ])->columnSpan(['xl' => 5]),
 
-                                    return new HtmlString(
-                                        '<div style="position:relative;height:190px;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">'
-                                        . '<img src="' . e($url) . '" alt="' . $title . '" style="width:100%;height:100%;object-fit:cover;display:block;" />'
-                                        . '<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,0.72) 0%,rgba(0,0,0,0.2) 100%);display:flex;flex-direction:column;justify-content:flex-end;padding:14px;color:#fff;">'
-                                        . ($eyebrow !== '' ? '<span style="font-size:11px;text-transform:uppercase;letter-spacing:0.12em;color:#fb923c;font-weight:700;">' . $eyebrow . '</span>' : '')
-                                        . '<strong style="font-size:16px;line-height:1.25;margin-top:2px;">' . $title . '</strong>'
-                                        . '</div>'
-                                        . '</div>'
-                                    );
-                                }),
+                                // Right: Mode & Controls
+                                Group::make([
+                                    Grid::make(6)->schema([
+                                        Toggle::make('is_active')
+                                            ->label('Show this banner')
+                                            ->default(true)
+                                            ->columnSpan(2),
 
-                            FileUpload::make("slide_{$i}_upload")
-                                ->label("Upload / Change Slide {$i} Image")
-                                ->image()
-                                ->disk('public')
-                                ->directory('homepage/slides')
-                                ->imagePreviewHeight('140')
-                                ->maxSize(8192)
-                                ->live()
-                                ->afterStateUpdated(function ($state, $set) use ($i): void {
-                                    if (is_string($state) && filled($state)) {
-                                        $set("slide_{$i}_image", $state);
-                                        $set("slide_{$i}_is_active", true);
-                                    }
-                                })
-                                ->helperText('Click "Browse" or drop a new image here, then click "Save changes" at the top.'),
-                        ])->columnSpan(['xl' => 5]),
+                                        Select::make('banner_mode')
+                                            ->label('Banner Mode')
+                                            ->native(false)
+                                            ->live()
+                                            ->options([
+                                                'readymade' => 'Readymade Design Banner (Image + Movable Button, NO Shadow/Text)',
+                                                'custom_text' => 'Standard Banner (Image + Headline Text + Shadow Overlay)',
+                                            ])
+                                            ->default('custom_text')
+                                            ->columnSpan(4),
 
-                        // Right column: Slide text, buttons, alignment & colours
-                        Group::make([
-                            Grid::make(6)->schema([
-                                Toggle::make("slide_{$i}_is_active")
-                                    ->label("Show Slide {$i} on homepage")
-                                    ->default($i <= 3)
-                                    ->columnSpan(3),
+                                        // --- Readymade Mode Controls ---
+                                        Toggle::make('show_button')
+                                            ->label('Show Button on Readymade Banner')
+                                            ->helperText('Turn OFF if the button is already drawn inside the image (whole image will still link to Button URL).')
+                                            ->default(true)
+                                            ->live()
+                                            ->visible(fn ($get) => ($get('banner_mode') ?? 'custom_text') === 'readymade')
+                                            ->columnSpan(3),
 
-                                Select::make("slide_{$i}_text_align")
-                                    ->label('Text alignment')
-                                    ->native(false)
-                                    ->options([
-                                        'left' => 'Left aligned',
-                                        'center' => 'Center aligned',
-                                        'right' => 'Right aligned',
-                                    ])
-                                    ->default('left')
-                                    ->columnSpan(2),
+                                        Select::make('button_position')
+                                            ->label('Button Position on Banner')
+                                            ->native(false)
+                                            ->live()
+                                            ->options([
+                                                'bottom-left' => 'Bottom Left',
+                                                'bottom-center' => 'Bottom Center',
+                                                'bottom-right' => 'Bottom Right',
+                                                'center-left' => 'Middle Left',
+                                                'center' => 'Middle Center',
+                                                'center-right' => 'Middle Right',
+                                                'top-left' => 'Top Left',
+                                                'top-center' => 'Top Center',
+                                                'top-right' => 'Top Right',
+                                                'custom_xy' => 'Custom Exact Position (Move X% / Y%)',
+                                            ])
+                                            ->default('bottom-left')
+                                            ->visible(fn ($get) => ($get('banner_mode') ?? 'custom_text') === 'readymade' && (bool) $get('show_button'))
+                                            ->columnSpan(3),
 
-                                TextInput::make("slide_{$i}_overlay_opacity")
-                                    ->label('Overlay %')
-                                    ->suffix('%')
-                                    ->numeric()
-                                    ->minValue(0)
-                                    ->maxValue(95)
-                                    ->default(75)
-                                    ->columnSpan(1),
+                                        TextInput::make('button_x')
+                                            ->label('Horizontal Left Position (0% - 90%)')
+                                            ->suffix('%')
+                                            ->numeric()
+                                            ->minValue(0)
+                                            ->maxValue(95)
+                                            ->default(8)
+                                            ->visible(fn ($get) => ($get('banner_mode') ?? 'custom_text') === 'readymade' && (bool) $get('show_button') && $get('button_position') === 'custom_xy')
+                                            ->columnSpan(3),
 
-                                TextInput::make("slide_{$i}_eyebrow")
-                                    ->label('Small badge / top text')
-                                    ->placeholder('e.g. MEMBER OFFER')
-                                    ->prefixIcon('heroicon-o-sparkles')
-                                    ->maxLength(100)
-                                    ->live(onBlur: true)
-                                    ->columnSpan(2),
+                                        TextInput::make('button_y')
+                                            ->label('Vertical Top Position (0% - 90%)')
+                                            ->suffix('%')
+                                            ->numeric()
+                                            ->minValue(0)
+                                            ->maxValue(95)
+                                            ->default(78)
+                                            ->visible(fn ($get) => ($get('banner_mode') ?? 'custom_text') === 'readymade' && (bool) $get('show_button') && $get('button_position') === 'custom_xy')
+                                            ->columnSpan(3),
 
-                                TextInput::make("slide_{$i}_title")
-                                    ->label('Main headline')
-                                    ->placeholder('e.g. Big savings on customer favourites')
-                                    ->prefixIcon('heroicon-o-megaphone')
-                                    ->maxLength(180)
-                                    ->live(onBlur: true)
-                                    ->columnSpan(4),
+                                        // --- Standard Text Mode Controls ---
+                                        Select::make('text_align')
+                                            ->label('Text alignment')
+                                            ->native(false)
+                                            ->options([
+                                                'left' => 'Left aligned',
+                                                'center' => 'Center aligned',
+                                                'right' => 'Right aligned',
+                                            ])
+                                            ->default('left')
+                                            ->visible(fn ($get) => ($get('banner_mode') ?? 'custom_text') === 'custom_text')
+                                            ->columnSpan(3),
 
-                                Textarea::make("slide_{$i}_description")
-                                    ->label('Subtitle / description')
-                                    ->placeholder('e.g. Limited-time prices across popular categories.')
-                                    ->rows(2)
-                                    ->maxLength(350)
-                                    ->columnSpanFull(),
+                                        TextInput::make('overlay_opacity')
+                                            ->label('Dark Shadow Overlay % (0 = No Shadow)')
+                                            ->suffix('%')
+                                            ->numeric()
+                                            ->minValue(0)
+                                            ->maxValue(95)
+                                            ->default(75)
+                                            ->visible(fn ($get) => ($get('banner_mode') ?? 'custom_text') === 'custom_text')
+                                            ->columnSpan(3),
 
-                                TextInput::make("slide_{$i}_button_label")
-                                    ->label('Primary button text')
-                                    ->placeholder('Explore Deals')
-                                    ->prefixIcon('heroicon-o-cursor-arrow-rays')
-                                    ->columnSpan(3),
+                                        TextInput::make('eyebrow')
+                                            ->label('Small badge / top text (optional)')
+                                            ->placeholder('e.g. MEMBER OFFER')
+                                            ->maxLength(100)
+                                            ->visible(fn ($get) => ($get('banner_mode') ?? 'custom_text') === 'custom_text')
+                                            ->columnSpan(2),
 
-                                TextInput::make("slide_{$i}_button_url")
-                                    ->label('Primary button URL')
-                                    ->placeholder('/products?sort=best-selling')
-                                    ->prefixIcon('heroicon-o-link')
-                                    ->columnSpan(3),
+                                        TextInput::make('title')
+                                            ->label('Main headline (optional)')
+                                            ->placeholder('e.g. Big savings on customer favourites')
+                                            ->maxLength(180)
+                                            ->visible(fn ($get) => ($get('banner_mode') ?? 'custom_text') === 'custom_text')
+                                            ->columnSpan(4),
 
-                                TextInput::make("slide_{$i}_secondary_button_label")
-                                    ->label('Second button text (optional)')
-                                    ->placeholder('Leave blank for 1 button')
-                                    ->columnSpan(3),
+                                        Textarea::make('description')
+                                            ->label('Subtitle / description (optional)')
+                                            ->rows(2)
+                                            ->maxLength(350)
+                                            ->visible(fn ($get) => ($get('banner_mode') ?? 'custom_text') === 'custom_text')
+                                            ->columnSpanFull(),
 
-                                TextInput::make("slide_{$i}_secondary_button_url")
-                                    ->label('Second button URL (optional)')
-                                    ->placeholder('/products')
-                                    ->prefixIcon('heroicon-o-link')
-                                    ->columnSpan(3),
+                                        // --- Shared Button Link & Styling ---
+                                        TextInput::make('button_label')
+                                            ->label('Button text')
+                                            ->placeholder('Shop Now')
+                                            ->default('Shop Now')
+                                            ->columnSpan(3),
 
-                                ColorPicker::make("slide_{$i}_eyebrow_color")
-                                    ->label('Badge colour')
-                                    ->columnSpan(2),
+                                        TextInput::make('button_url')
+                                            ->label('Button / Banner click URL')
+                                            ->placeholder('/products')
+                                            ->default('/products')
+                                            ->columnSpan(3),
 
-                                ColorPicker::make("slide_{$i}_title_color")
-                                    ->label('Headline colour')
-                                    ->columnSpan(2),
+                                        ColorPicker::make('button_color')
+                                            ->label('Button background colour')
+                                            ->columnSpan(2),
 
-                                ColorPicker::make("slide_{$i}_button_color")
-                                    ->label('Button colour')
-                                    ->columnSpan(2),
+                                        ColorPicker::make('button_text_color')
+                                            ->label('Button text colour')
+                                            ->columnSpan(2),
+
+                                        ColorPicker::make('title_color')
+                                            ->label('Headline colour')
+                                            ->visible(fn ($get) => ($get('banner_mode') ?? 'custom_text') === 'custom_text')
+                                            ->columnSpan(2),
+                                    ]),
+                                ])->columnSpan(['xl' => 7]),
                             ]),
-                        ])->columnSpan(['xl' => 7]),
-                    ]),
-            ]);
+                        ]),
+                ]),
+        ];
     }
 
     protected function heroSliderTab(): Tab
@@ -1198,6 +1322,22 @@ class ManageSettings extends Page implements HasForms
     protected function homePageTab(): Tab
     {
         return Tab::make('Home page')->icon('heroicon-o-home')->schema([
+            Section::make('Flash Sales Campaign Schedule (Start & End Date/Time)')
+                ->description('Set the exact Start Date/Time and End Date/Time for the homepage Flash Sales countdown timer. The timer will count down accurately in real time without resetting on page refresh.')
+                ->icon('heroicon-o-bolt')
+                ->columns(2)
+                ->schema([
+                    DateTimePicker::make('home_flash_sale_starts_at')
+                        ->label('Flash Sale Starts At')
+                        ->native(false)
+                        ->helperText('Optional: If set in the future, the storefront shows "Starts In" countdown.'),
+
+                    DateTimePicker::make('home_flash_sale_ends_at')
+                        ->label('Flash Sale Ends At')
+                        ->native(false)
+                        ->helperText('Set when the Flash Sale ends. Leave blank to hide the countdown timer.'),
+                ]),
+
             Section::make('Category showcase')
                 ->description('Choose which categories are highlighted on the homepage.')
                 ->icon('heroicon-o-squares-2x2')
@@ -1624,6 +1764,70 @@ class ManageSettings extends Page implements HasForms
                     Select::make('courier_pathao_delivery_type')->label('Delivery type')->native(false)
                         ->options([48 => 'Normal Delivery (48h)', 12 => 'On Demand / Express (12h)'])->default(48),
                     TextInput::make('courier_pathao_default_weight')->label('Default weight (kg)')->suffix('kg')->numeric()->default(0.5),
+                ]),
+        ]);
+    }
+
+    protected function authOtpTab(): Tab
+    {
+        $callbackUrl = rtrim((string) config('app.url'), '/').'/api/auth/google/callback';
+
+        return Tab::make('Auth, Google & OTP')->icon('heroicon-o-shield-check')->schema([
+            Section::make('Customer Signup OTP Verification (Anti-Fake / Anti-Fraud Signup)')
+                ->description('Require 6-digit OTP verification when new customers register with an Email address or Bangladeshi Mobile Number.')
+                ->icon('heroicon-o-key')
+                ->columns(2)
+                ->schema([
+                    Toggle::make('auth_require_email_otp')
+                        ->label('Require Email OTP Verification on Email Signup')
+                        ->helperText('Sends a 6-digit verification code to the customer email before creating the account.')
+                        ->default(true),
+
+                    Toggle::make('auth_require_phone_otp')
+                        ->label('Require SMS OTP Verification on Phone Signup')
+                        ->helperText('Sends a 6-digit SMS code to the mobile number (requires SMS Gateway API key below).')
+                        ->default(true),
+
+                    Select::make('auth_sms_provider')
+                        ->label('Bangladesh SMS Gateway Provider')
+                        ->native(false)
+                        ->options([
+                            'bulksmsbd' => 'BulkSMSBD (bulksmsbd.net)',
+                            'mimsms' => 'MiMSMS',
+                            'greenweb' => 'GreenWeb BD SMS',
+                            'custom' => 'Custom HTTP GET URL ({phone} & {message} placeholders)',
+                        ])
+                        ->default('bulksmsbd'),
+
+                    TextInput::make('auth_sms_api_key')
+                        ->label('SMS Gateway API Key / Token')
+                        ->password()
+                        ->revealable()
+                        ->placeholder('Enter your SMS API Key'),
+
+                    TextInput::make('auth_sms_sender_id')
+                        ->label('SMS Sender ID (Masking / Non-Masking)')
+                        ->placeholder('e.g. 88096176XXXXX'),
+
+                    TextInput::make('auth_sms_custom_url')
+                        ->label('Custom SMS URL Template (only if Custom selected)')
+                        ->placeholder('https://example.com/sms?to={phone}&msg={message}'),
+                ]),
+
+            Section::make('1-Click Google OAuth Sign-In (No Popup Form)')
+                ->description("Configure Google OAuth 2.0 so clicking 'Continue with Google' signs the customer in directly with 1 click and pulls their real Google profile photo. Authorized Redirect URI: {$callbackUrl}")
+                ->icon('heroicon-o-globe-alt')
+                ->columns(2)
+                ->schema([
+                    TextInput::make('auth_google_client_id')
+                        ->label('Google OAuth Client ID')
+                        ->placeholder('xxxx.apps.googleusercontent.com'),
+
+                    TextInput::make('auth_google_client_secret')
+                        ->label('Google OAuth Client Secret')
+                        ->password()
+                        ->revealable()
+                        ->placeholder('GOCSPX-xxxxxxxx'),
                 ]),
         ]);
     }

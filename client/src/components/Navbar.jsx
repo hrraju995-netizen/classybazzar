@@ -168,11 +168,27 @@ const Navbar = ({ settings }) => {
           </button>
           <Link
             href={mounted && currentUser ? '/user/profile' : '/login'}
-            className='hidden sm:flex w-10 h-10 rounded-full border border-gray-300 hover:border-gray-900 items-center justify-center text-gray-700 hover:text-black transition-all'
+            className='hidden sm:flex w-10 h-10 rounded-full border border-gray-300 hover:border-gray-900 items-center justify-center text-gray-700 hover:text-black transition-all overflow-hidden'
             aria-label='Account'
             title={mounted && currentUser ? `Profile: ${currentUser.name}` : 'Sign In / Profile'}
           >
-            <FiUser size={20} className='stroke-[1.8]' />
+            {mounted && currentUser?.avatar ? (
+              <img
+                src={currentUser.avatar}
+                alt={currentUser.name || 'Profile'}
+                className='w-full h-full object-cover'
+                referrerPolicy='no-referrer'
+              />
+            ) : mounted && currentUser?.name ? (
+              <span
+                className='w-full h-full flex items-center justify-center text-xs font-bold text-white uppercase'
+                style={{ backgroundColor: 'var(--color-primary, #eb6e1b)' }}
+              >
+                {currentUser.name.trim().charAt(0)}
+              </span>
+            ) : (
+              <FiUser size={20} className='stroke-[1.8]' />
+            )}
           </Link>
         </div>
       </div>

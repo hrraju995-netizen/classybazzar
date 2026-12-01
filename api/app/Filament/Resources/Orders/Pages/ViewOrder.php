@@ -26,7 +26,8 @@ class ViewOrder extends ViewRecord
                 ->label('Download Invoice PDF')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('primary')
-                ->url(fn (Order $record): string => route('admin.orders.invoice-pdf', ['order' => $record])),
+                ->url(fn (Order $record): string => route('admin.orders.invoice-pdf', ['order' => $record]))
+                ->openUrlInNewTab(),
 
             Action::make('printInvoicePdf')
                 ->label('Print / View PDF')

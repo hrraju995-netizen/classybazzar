@@ -87,7 +87,13 @@ const MenuBar = ({ settings }) => {
   return (
     <>
       {/* Desktop Menu Bar */}
-      <section className='hidden lg:block border-b border-gray-200 bg-white font-poppins'>
+      <section
+        className='hidden lg:block border-b border-gray-200 transition-colors'
+        style={{
+          backgroundColor: 'var(--color-menubar-bg, #ffffff)',
+          color: 'var(--color-menubar-text, #111827)',
+        }}
+      >
         <div className='container mx-auto px-4 md:px-0 flex items-center justify-between'>
           {/* Browse Categories Button */}
           <div ref={dropdownRef} className='w-[17rem] shrink-0 relative group'>

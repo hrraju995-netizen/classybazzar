@@ -26,6 +26,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
+            ->profile(isSimple: false)
             ->brandName(fn (): string => (\App\Models\Setting::get('site.name', 'Classybazar') ?: 'Classybazar').' Admin')
             ->favicon(fn (): ?string => \App\Support\Media::url(\App\Models\Setting::get('site.favicon') ?: 'branding/favicon.png'))
             ->darkMode(true)

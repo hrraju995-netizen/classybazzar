@@ -73,9 +73,9 @@ const Footer = ({ settings }) => {
 
   return (
     <footer
-      className='pt-12 md:pt-16 pb-24 lg:pb-7 font-poppins'
+      className='pt-12 md:pt-16 pb-24 lg:pb-7 transition-colors'
       style={{
-        backgroundColor: 'var(--color-footer-bg, #000000)',
+        backgroundColor: 'var(--color-footer-bg, #050505)',
         color: 'var(--color-footer-text, #ffffff)',
       }}
     >
@@ -92,15 +92,15 @@ const Footer = ({ settings }) => {
                 className='max-w-[180px] max-h-14 w-auto object-contain'
               />
             </Link>
-            <h3 className='font-medium text-lg mt-5 text-white'>
+            <h3 className='font-medium text-lg mt-5' style={{ color: 'var(--color-footer-text, #ffffff)' }}>
               {footer.subscribeTitle || 'Subscribe'}
             </h3>
-            <p className='text-sm mt-3 text-gray-200'>
+            <p className='text-sm mt-3 opacity-85'>
               {footer.subscribeText || 'Get 10% off your first order'}
             </p>
             <form
               onSubmit={handleSubscribe}
-              className='mt-4 flex items-center border border-white/80 rounded px-3.5 py-2.5 max-w-[230px] bg-transparent focus-within:border-[var(--color-primary,#eb6e1b)] transition-colors'
+              className='mt-4 flex items-center border border-current/70 rounded px-3.5 py-2.5 max-w-[230px] bg-transparent focus-within:border-[var(--color-primary,#eb6e1b)] transition-colors'
             >
               <input
                 type='email'
@@ -108,17 +108,18 @@ const Footer = ({ settings }) => {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder='enter your email'
                 required
-                className='min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-gray-400'
+                className='min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:opacity-60'
+                style={{ color: 'var(--color-footer-text, #ffffff)' }}
               />
               <button
                 type='submit'
                 aria-label='Subscribe'
-                className='ml-2 text-white hover:text-[var(--color-primary,#eb6e1b)] transition-colors cursor-pointer shrink-0 flex items-center justify-center'
+                className='ml-2 hover:text-[var(--color-primary,#eb6e1b)] transition-colors cursor-pointer shrink-0 flex items-center justify-center'
               >
                 <IoSendOutline size={18} />
               </button>
             </form>
-            <div className='flex items-center gap-6 mt-6 text-white'>
+            <div className='flex items-center gap-6 mt-6'>
               {(footer.social || []).map((item) => {
                 const Icon = socialIcons[item.platform?.toLowerCase()];
                 return Icon ? (
@@ -139,41 +140,25 @@ const Footer = ({ settings }) => {
 
           {/* Column 2: Support */}
           <div>
-            <h3 className='font-medium text-lg mb-5 text-white'>Support</h3>
-            <div className='space-y-4 text-sm text-gray-200'>
+            <h3 className='font-medium text-lg mb-5' style={{ color: 'var(--color-footer-text, #ffffff)' }}>
+              Support
+            </h3>
+            <div className='space-y-4 text-sm opacity-85'>
               <p className='leading-relaxed'>
                 {contact.address || 'Gulshan-2, Dhaka, Bangladesh'}
               </p>
-              {contact.email ? (
-                <a
-                  className='block hover:text-white transition-colors'
-                  href={`mailto:${contact.email}`}
-                >
-                  {contact.email}
-                </a>
-              ) : (
-                <a
-                  className='block hover:text-white transition-colors'
-                  href='mailto:classybazar@gmail.com'
-                >
-                  classybazar@gmail.com
-                </a>
-              )}
-              {contact.phone ? (
-                <a
-                  className='block hover:text-white transition-colors'
-                  href={`tel:${contact.phone}`}
-                >
-                  {contact.phone}
-                </a>
-              ) : (
-                <a
-                  className='block hover:text-white transition-colors'
-                  href='tel:01925909902'
-                >
-                  01925909902
-                </a>
-              )}
+              <a
+                className='block hover:opacity-100 hover:underline transition'
+                href={`mailto:${contact.email || 'classybazar@gmail.com'}`}
+              >
+                {contact.email || 'classybazar@gmail.com'}
+              </a>
+              <a
+                className='block hover:opacity-100 hover:underline transition'
+                href={`tel:${contact.phone || '01925909902'}`}
+              >
+                {contact.phone || '01925909902'}
+              </a>
             </div>
           </div>
 
@@ -185,10 +170,10 @@ const Footer = ({ settings }) => {
         </div>
 
         {/* Bottom Copyright */}
-        <div className='mt-14 pt-6 border-t border-white/10 text-center text-sm text-gray-500'>
+        <div className='mt-14 pt-6 border-t border-current/15 text-center text-sm opacity-60'>
           &copy; Copyright{' '}
           <span
-            className='font-medium'
+            className='font-medium opacity-100'
             style={{ color: 'var(--color-primary, #eb6e1b)' }}
           >
             {site.name || 'Classy Bazar'}
@@ -202,14 +187,16 @@ const Footer = ({ settings }) => {
 
 const FooterColumn = ({ title, items = [] }) => (
   <div>
-    <h3 className='font-medium text-lg mb-5 text-white'>{title}</h3>
+    <h3 className='font-medium text-lg mb-5' style={{ color: 'var(--color-footer-text, #ffffff)' }}>
+      {title}
+    </h3>
     <ul className='space-y-3.5'>
       {(items || []).map((item) => (
         <li key={`${item.label}-${item.url}`}>
           <Link
             href={item.url || '/'}
             target={item.newTab ? '_blank' : undefined}
-            className='text-sm text-gray-200 hover:text-white hover:underline transition-colors'
+            className='text-sm opacity-85 hover:opacity-100 hover:underline transition'
           >
             {item.label}
           </Link>

@@ -23,6 +23,11 @@ class OrderResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'order_number';
 
+    public static function canAccess(): bool
+    {
+        return (bool) auth()->user()?->hasAdminPermission('orders');
+    }
+
     public static function infolist(Schema $schema): Schema
     {
         return OrderInfolist::configure($schema);

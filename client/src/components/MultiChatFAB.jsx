@@ -99,11 +99,11 @@ const MultiChatFAB = ({ settings }) => {
   const rawButtons = Array.isArray(contact.chatButtons)
     ? contact.chatButtons
     : [
-        contact.whatsapp && { platform: "whatsapp", label: "WhatsApp", value: contact.whatsapp },
-        contact.messenger && { platform: "messenger", label: "Messenger", value: contact.messenger },
-        contact.phone && { platform: "phone", label: "Call Us", value: contact.phone },
-        contact.email && { platform: "email", label: "Email Us", value: contact.email },
-      ].filter(Boolean);
+      contact.whatsapp && { platform: "whatsapp", label: "WhatsApp", value: contact.whatsapp },
+      contact.messenger && { platform: "messenger", label: "Messenger", value: contact.messenger },
+      contact.phone && { platform: "phone", label: "Call Us", value: contact.phone },
+      contact.email && { platform: "email", label: "Email Us", value: contact.email },
+    ].filter(Boolean);
 
   // Reverse so first item in admin repeater sits closest to the toggle button
   const actions = [...rawButtons]
@@ -139,10 +139,9 @@ const MultiChatFAB = ({ settings }) => {
                 flex items-center justify-center cursor-pointer
                 hover:scale-110 active:scale-95
                 ${delayClass}
-                ${
-                  isOpen
-                    ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
-                    : "opacity-0 translate-y-12 scale-50 pointer-events-none"
+                ${isOpen
+                  ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
+                  : "opacity-0 translate-y-12 scale-50 pointer-events-none"
                 }
               `}
             >
@@ -163,16 +162,14 @@ const MultiChatFAB = ({ settings }) => {
         `}
       >
         <span
-          className={`absolute transition-all duration-300 ${
-            isOpen ? "opacity-100 rotate-0 scale-100" : "opacity-0 -rotate-90 scale-50"
-          }`}
+          className={`absolute transition-all duration-300 ${isOpen ? "opacity-100 rotate-0 scale-100" : "opacity-0 -rotate-90 scale-50"
+            }`}
         >
           <IoClose size={26} />
         </span>
         <span
-          className={`absolute transition-all duration-300 ${
-            isOpen ? "opacity-0 rotate-90 scale-50" : "opacity-100 rotate-0 scale-100"
-          }`}
+          className={`absolute transition-all duration-300 ${isOpen ? "opacity-0 rotate-90 scale-50" : "opacity-100 rotate-0 scale-100"
+            }`}
         >
           <BiCommentDetail size={24} />
         </span>

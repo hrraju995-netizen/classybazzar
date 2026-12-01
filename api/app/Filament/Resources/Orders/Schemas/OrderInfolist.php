@@ -35,10 +35,10 @@ class OrderInfolist
                                         // older orders placed before the snapshot was saved.
                                         ImageEntry::make('thumbnail')
                                             ->label('Image')
-                                            ->state(fn (OrderItem $record) => Media::url(
+                                            ->state(fn(OrderItem $record) => Media::url(
                                                 $record->thumbnail
-                                                    ?: $record->variant?->image
-                                                    ?: $record->product?->thumbnail
+                                                ?: $record->variant?->image
+                                                ?: $record->product?->thumbnail
                                             ))
                                             ->imageSize(64)
                                             ->square()
@@ -49,16 +49,16 @@ class OrderInfolist
                                         TextEntry::make('quantity')->label('Qty'),
                                         TextEntry::make('price')
                                             ->label('Unit price')
-                                            ->formatStateUsing(fn ($state) => Money::format((int) $state)),
+                                            ->formatStateUsing(fn($state) => Money::format((int) $state)),
                                         TextEntry::make('pricing_type')
                                             ->label('Sale type')
                                             ->badge()
-                                            ->formatStateUsing(fn ($state) => $state === 'wholesale' ? 'Wholesale' : 'Retail')
-                                            ->color(fn ($state) => $state === 'wholesale' ? 'success' : 'gray'),
+                                            ->formatStateUsing(fn($state) => $state === 'wholesale' ? 'Wholesale' : 'Retail')
+                                            ->color(fn($state) => $state === 'wholesale' ? 'success' : 'gray'),
                                         TextEntry::make('subtotal')
                                             ->label('Line total')
                                             ->weight('bold')
-                                            ->formatStateUsing(fn ($state) => Money::format((int) $state)),
+                                            ->formatStateUsing(fn($state) => Money::format((int) $state)),
                                     ]),
                             ]),
 
@@ -88,7 +88,7 @@ class OrderInfolist
                                 TextEntry::make('address')->icon('heroicon-o-map-pin')->columnSpanFull(),
                                 TextEntry::make('shipping_area')
                                     ->label('Delivery area')
-                                    ->formatStateUsing(fn ($state) => \App\Services\CartService::shippingAreaLabel((string) $state)),
+                                    ->formatStateUsing(fn($state) => \App\Services\CartService::shippingAreaLabel((string) $state)),
                                 TextEntry::make('note')->label('Customer note')->placeholder('None'),
                             ]),
 
@@ -98,11 +98,11 @@ class OrderInfolist
                             ->schema([
                                 TextEntry::make('status')
                                     ->badge()
-                                    ->formatStateUsing(fn ($state) => Order::STATUS_LABELS[$state] ?? $state),
+                                    ->formatStateUsing(fn($state) => Order::STATUS_LABELS[$state] ?? $state),
                                 TextEntry::make('estimated_delivery_at')->label('Estimated delivery')->date('d M Y'),
                                 TextEntry::make('carrier')->placeholder('Not assigned'),
                                 TextEntry::make('tracking_code')->label('Consignment ID')->placeholder('Not assigned'),
-                                TextEntry::make('payment_method')->label('Payment Method')->badge()->formatStateUsing(fn ($state) => strtoupper((string) $state)),
+                                TextEntry::make('payment_method')->label('Payment Method')->badge()->formatStateUsing(fn($state) => strtoupper((string) $state)),
                                 TextEntry::make('payment_status')->label('Payment Status')->badge(),
                                 TextEntry::make('payment_number')->label('Sender Number')->placeholder('-')->copyable(),
                                 TextEntry::make('transaction_id')->label('Transaction ID (TrxID)')->placeholder('-')->copyable(),
@@ -112,10 +112,10 @@ class OrderInfolist
                             ->icon('heroicon-o-banknotes')
                             ->columns(2)
                             ->schema([
-                                TextEntry::make('subtotal')->formatStateUsing(fn ($state) => Money::format((int) $state)),
-                                TextEntry::make('shipping_charge')->label('Shipping')->formatStateUsing(fn ($state) => Money::format((int) $state)),
-                                TextEntry::make('discount')->formatStateUsing(fn ($state) => Money::format((int) $state)),
-                                TextEntry::make('total')->size('lg')->weight('bold')->color('primary')->formatStateUsing(fn ($state) => Money::format((int) $state)),
+                                TextEntry::make('subtotal')->formatStateUsing(fn($state) => Money::format((int) $state)),
+                                TextEntry::make('shipping_charge')->label('Shipping')->formatStateUsing(fn($state) => Money::format((int) $state)),
+                                TextEntry::make('discount')->formatStateUsing(fn($state) => Money::format((int) $state)),
+                                TextEntry::make('total')->size('lg')->weight('bold')->color('primary')->formatStateUsing(fn($state) => Money::format((int) $state)),
                             ]),
                     ])->columnSpan(['xl' => 1]),
                 ]),

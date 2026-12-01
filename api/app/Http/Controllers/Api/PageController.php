@@ -26,6 +26,7 @@ class PageController extends Controller
             'title' => $page->title,
             'slug' => $page->slug,
             'content' => $page->content,
+            'faqs' => is_array($page->faqs) ? array_values($page->faqs) : [],
             'metaTitle' => $page->meta_title ?: $page->title,
             'metaDescription' => $page->meta_description,
             'updatedAt' => $page->updated_at?->toIso8601String(),

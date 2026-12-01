@@ -13,13 +13,12 @@ const defaultLinks = [
 
 const MenuSection = ({ items = [] }) => {
   const pathname = usePathname();
-  // Ensure we display Home, All Products, Contact, About, Sign Up like Image 1
   const links = items.length ? items : defaultLinks;
   const hasSignUp = links.some((l) => l.url === '/signup' || l.label?.toLowerCase() === 'sign up');
   const finalLinks = hasSignUp ? links : [...links, { label: 'Sign Up', url: '/signup' }];
 
   return (
-    <ul className='hidden lg:flex items-center gap-7 xl:gap-9 font-poppins'>
+    <ul className='hidden lg:flex items-center gap-7 xl:gap-9'>
       {finalLinks.map((item) => {
         const href = item.url || '/';
         const active = pathname === href;
@@ -28,7 +27,13 @@ const MenuSection = ({ items = [] }) => {
             <Link
               href={href}
               target={item.newTab ? '_blank' : undefined}
-              className={`transition-colors block py-0.5 ${active ? 'text-black font-semibold border-b-2 border-black' : 'text-gray-700 hover:text-black font-normal'}`}
+              style={{
+                color: 'var(--color-menubar-text, #111827)',
+                borderColor: active ? 'var(--color-menubar-text, #111827)' : 'transparent',
+              }}
+              className={`transition-opacity block py-0.5 ${
+                active ? 'font-semibold border-b-2 opacity-100' : 'opacity-80 hover:opacity-100 font-normal'
+              }`}
             >
               {item.label}
             </Link>
