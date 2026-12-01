@@ -2,12 +2,14 @@
 
 namespace App\Filament\Resources\Categories\Tables;
 
+use App\Models\Category;
+use App\Services\StorefrontCache;
 use App\Support\Media;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -15,6 +17,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 
 class CategoriesTable
 {
@@ -95,22 +98,59 @@ class CategoriesTable
                 DeleteAction::make(),
             ])
             ->toolbarActions([
+                BulkAction::make('deleteSelectedCategories')
+                    ->label('Delete Selected')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->button()
+                    ->requiresConfirmation()
+                    ->modalHeading('Delete selected categories?')
+                    ->modalDescription('Are you sure you want to delete all selected categories? Any subcategories under them will be unlinked safely, and products inside deleted categories will also be removed.')
+                    ->modalSubmitActionLabel('Yes, Delete All Selected')
+                    ->action(function (Collection $records): void {
+                        $ids = $records->pluck('id')->all();
+                        if ($ids === []) {
+                            return;
+                        }
+
+                        DB::transaction(function () use ($ids): void {
+                            // Unlink self-referencing parent_id first so deleting parents + children together never hits FK issues
+                            Category::query()->whereIn('parent_id', $ids)->update(['parent_id' => null]);
+                            Category::query()->whereIn('id', $ids)->delete();
+                        });
+
+                        try {
+                            app(StorefrontCache::class)->flush(['categories', 'products', 'settings', 'home']);
+                        } catch (\Throwable) {
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title(count($ids).' category(ies) deleted successfully')
+                            ->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
+
                 BulkActionGroup::make([
                     BulkAction::make('activate')
                         ->label('Mark Active')
                         ->icon('heroicon-o-check-circle')
                         ->color('success')
-                        ->action(fn (Collection $records) => $records->each->update(['is_active' => true]))
+                        ->action(function (Collection $records): void {
+                            $records->each->update(['is_active' => true]);
+                            app(StorefrontCache::class)->flush(['categories', 'settings', 'home']);
+                        })
                         ->deselectRecordsAfterCompletion(),
 
                     BulkAction::make('deactivate')
                         ->label('Hide from Storefront')
                         ->icon('heroicon-o-eye-slash')
                         ->color('warning')
-                        ->action(fn (Collection $records) => $records->each->update(['is_active' => false]))
+                        ->action(function (Collection $records): void {
+                            $records->each->update(['is_active' => false]);
+                            app(StorefrontCache::class)->flush(['categories', 'settings', 'home']);
+                        })
                         ->deselectRecordsAfterCompletion(),
-
-                    DeleteBulkAction::make(),
                 ]),
             ]);
     }

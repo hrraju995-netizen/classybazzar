@@ -2,9 +2,12 @@
 
 namespace App\Filament\Resources\Products\Schemas;
 
+use App\Models\Category;
+use App\Models\Product;
 use App\Support\Money;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
@@ -54,15 +57,141 @@ class ProductForm
                                         ->prefixIcon('heroicon-o-squares-2x2')
                                         ->helperText('Variable products can have separate options, prices, stock and images.'),
 
-                                    Select::make('category_id')
-                                        ->label('Category')
-                                        ->relationship('category', 'name')
+                                    Select::make('parent_category_id')
+                                        ->label('Category (Parent Category)')
+                                        ->options(fn () => Category::query()
+                                            ->whereNull('parent_id')
+                                            ->orderBy('sort_order')
+                                            ->orderBy('name')
+                                            ->pluck('name', 'id')
+                                            ->all())
                                         ->searchable()
                                         ->preload()
                                         ->native(false)
+                                        ->live()
+                                        ->dehydrated(false)
                                         ->prefixIcon('heroicon-o-folder')
-                                        ->placeholder('Choose a category')
-                                        ->required(),
+                                        ->placeholder('Choose a parent category')
+                                        ->required()
+                                        ->afterStateHydrated(function (Select $component, ?Product $record): void {
+                                            if (! $record || ! $record->category_id) {
+                                                return;
+                                            }
+                                            $cat = Category::with('parent.parent')->find($record->category_id);
+                                            if (! $cat) {
+                                                return;
+                                            }
+                                            if ($cat->parent && $cat->parent->parent) {
+                                                $component->state($cat->parent->parent->id);
+                                            } elseif ($cat->parent) {
+                                                $component->state($cat->parent->id);
+                                            } else {
+                                                $component->state($cat->id);
+                                            }
+                                        })
+                                        ->afterStateUpdated(function ($state, $set): void {
+                                            $set('subcategory_id', null);
+                                            $set('child_subcategory_id', null);
+                                            $set('category_id', $state ? (int) $state : null);
+                                        }),
+
+                                    Select::make('subcategory_id')
+                                        ->label('Subcategory (Optional)')
+                                        ->options(function ($get): array {
+                                            $parentId = (int) ($get('parent_category_id') ?? 0);
+                                            if ($parentId <= 0) {
+                                                return [];
+                                            }
+
+                                            return Category::query()
+                                                ->where('parent_id', $parentId)
+                                                ->orderBy('sort_order')
+                                                ->orderBy('name')
+                                                ->pluck('name', 'id')
+                                                ->all();
+                                        })
+                                        ->searchable()
+                                        ->preload()
+                                        ->native(false)
+                                        ->live()
+                                        ->dehydrated(false)
+                                        ->prefixIcon('heroicon-o-folder-open')
+                                        ->placeholder('Keep in Parent Category (or choose Subcategory)')
+                                        ->helperText('Select a subcategory, or leave blank to upload directly into the Parent Category.')
+                                        ->visible(function ($get): bool {
+                                            $parentId = (int) ($get('parent_category_id') ?? 0);
+
+                                            return $parentId > 0 && Category::query()->where('parent_id', $parentId)->exists();
+                                        })
+                                        ->afterStateHydrated(function (Select $component, ?Product $record): void {
+                                            if (! $record || ! $record->category_id) {
+                                                return;
+                                            }
+                                            $cat = Category::with('parent.parent')->find($record->category_id);
+                                            if (! $cat || ! $cat->parent) {
+                                                return;
+                                            }
+                                            if ($cat->parent->parent) {
+                                                $component->state($cat->parent->id);
+                                            } else {
+                                                $component->state($cat->id);
+                                            }
+                                        })
+                                        ->afterStateUpdated(function ($state, $get, $set): void {
+                                            $set('child_subcategory_id', null);
+                                            $set('category_id', filled($state) ? (int) $state : ((int) $get('parent_category_id') ?: null));
+                                        }),
+
+                                    Select::make('child_subcategory_id')
+                                        ->label('Nested Subcategory (Optional)')
+                                        ->options(function ($get): array {
+                                            $subId = (int) ($get('subcategory_id') ?? 0);
+                                            if ($subId <= 0) {
+                                                return [];
+                                            }
+
+                                            return Category::query()
+                                                ->where('parent_id', $subId)
+                                                ->orderBy('sort_order')
+                                                ->orderBy('name')
+                                                ->pluck('name', 'id')
+                                                ->all();
+                                        })
+                                        ->searchable()
+                                        ->preload()
+                                        ->native(false)
+                                        ->live()
+                                        ->dehydrated(false)
+                                        ->prefixIcon('heroicon-o-chevron-double-right')
+                                        ->placeholder('Keep in Subcategory (or choose Nested Subcategory)')
+                                        ->visible(function ($get): bool {
+                                            $subId = (int) ($get('subcategory_id') ?? 0);
+
+                                            return $subId > 0 && Category::query()->where('parent_id', $subId)->exists();
+                                        })
+                                        ->afterStateHydrated(function (Select $component, ?Product $record): void {
+                                            if (! $record || ! $record->category_id) {
+                                                return;
+                                            }
+                                            $cat = Category::with('parent.parent')->find($record->category_id);
+                                            if ($cat && $cat->parent && $cat->parent->parent) {
+                                                $component->state($cat->id);
+                                            }
+                                        })
+                                        ->afterStateUpdated(function ($state, $get, $set): void {
+                                            $set('category_id', filled($state) ? (int) $state : ((int) ($get('subcategory_id') ?: $get('parent_category_id')) ?: null));
+                                        }),
+
+                                    Hidden::make('category_id')
+                                        ->required()
+                                        ->dehydrateStateUsing(function ($state, $get): ?int {
+                                            $resolved = $get('child_subcategory_id')
+                                                ?: $get('subcategory_id')
+                                                ?: $get('parent_category_id')
+                                                ?: $state;
+
+                                            return filled($resolved) ? (int) $resolved : null;
+                                        }),
 
                                     TextInput::make('brand')
                                         ->placeholder('e.g. Nike')

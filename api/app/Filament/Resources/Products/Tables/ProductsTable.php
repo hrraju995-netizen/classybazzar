@@ -2,13 +2,15 @@
 
 namespace App\Filament\Resources\Products\Tables;
 
-use App\Support\Money;
 use App\Models\Product;
+use App\Services\StorefrontCache;
+use App\Support\Money;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -18,6 +20,7 @@ use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 
 class ProductsTable
 {
@@ -40,6 +43,17 @@ class ProductsTable
 
                 TextColumn::make('category.name')
                     ->label('Category')
+                    ->formatStateUsing(function ($state, Product $record): string {
+                        $cat = $record->category;
+                        if (! $cat) {
+                            return (string) ($state ?? '-');
+                        }
+                        if ($cat->parent) {
+                            return $cat->parent->name.' › '.$cat->name;
+                        }
+
+                        return $cat->name;
+                    })
                     ->sortable()
                     ->toggleable(),
 
@@ -114,28 +128,64 @@ class ProductsTable
                     ->color('gray')
                     ->url(fn (Product $record) => rtrim(config('services.storefront.url'), '/')."/products/{$record->slug}")
                     ->openUrlInNewTab()
-                    // An unpublished product 404s on the storefront, so there
-                    // is nothing worth opening.
                     ->visible(fn (Product $record) => $record->is_active),
 
                 EditAction::make(),
+                DeleteAction::make()
+                    ->after(fn () => app(StorefrontCache::class)->flush(['products', 'categories', 'home'])),
             ])
             ->toolbarActions([
+                BulkAction::make('deleteSelectedProducts')
+                    ->label('Delete Selected')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->button()
+                    ->requiresConfirmation()
+                    ->modalHeading('Delete selected products?')
+                    ->modalDescription('Are you sure you want to permanently delete all selected products? Past orders will safely keep their item snapshots.')
+                    ->modalSubmitActionLabel('Yes, Delete All Selected')
+                    ->action(function (Collection $records): void {
+                        $ids = $records->pluck('id')->all();
+                        if ($ids === []) {
+                            return;
+                        }
+
+                        DB::transaction(function () use ($ids): void {
+                            Product::query()->whereIn('id', $ids)->delete();
+                        });
+
+                        try {
+                            app(StorefrontCache::class)->flush(['products', 'categories', 'home']);
+                        } catch (\Throwable) {
+                        }
+
+                        Notification::make()
+                            ->success()
+                            ->title(count($ids).' product(s) deleted successfully')
+                            ->send();
+                    })
+                    ->deselectRecordsAfterCompletion(),
+
                 BulkActionGroup::make([
                     BulkAction::make('publish')
                         ->label('Publish')
                         ->icon('heroicon-o-eye')
-                        ->action(fn (Collection $records) => $records->each->update(['is_active' => true]))
+                        ->color('success')
+                        ->action(function (Collection $records): void {
+                            $records->each->update(['is_active' => true]);
+                            app(StorefrontCache::class)->flush(['products', 'home']);
+                        })
                         ->deselectRecordsAfterCompletion(),
 
                     BulkAction::make('unpublish')
                         ->label('Unpublish')
                         ->icon('heroicon-o-eye-slash')
                         ->color('warning')
-                        ->action(fn (Collection $records) => $records->each->update(['is_active' => false]))
+                        ->action(function (Collection $records): void {
+                            $records->each->update(['is_active' => false]);
+                            app(StorefrontCache::class)->flush(['products', 'home']);
+                        })
                         ->deselectRecordsAfterCompletion(),
-
-                    DeleteBulkAction::make(),
                 ]),
             ]);
     }

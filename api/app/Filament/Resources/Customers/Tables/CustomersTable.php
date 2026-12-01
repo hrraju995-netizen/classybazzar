@@ -93,6 +93,24 @@ class CustomersTable
                 DeleteAction::make(),
             ])
             ->toolbarActions([
+                BulkAction::make('deleteSelectedCustomers')
+                    ->label('Delete Selected')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->button()
+                    ->requiresConfirmation()
+                    ->modalHeading('Delete selected customers?')
+                    ->modalDescription('Are you sure you want to delete all selected customer accounts?')
+                    ->modalSubmitActionLabel('Yes, Delete All Selected')
+                    ->action(function (Collection $records): void {
+                        $ids = $records->where('is_admin', false)->pluck('id')->all();
+                        if ($ids !== []) {
+                            \App\Models\User::query()->whereIn('id', $ids)->delete();
+                            \Filament\Notifications\Notification::make()->success()->title(count($ids).' customer(s) deleted')->send();
+                        }
+                    })
+                    ->deselectRecordsAfterCompletion(),
+
                 BulkActionGroup::make([
                     BulkAction::make('exportCsv')
                         ->label('Export CSV')

@@ -207,6 +207,24 @@ class OrdersTable
                 DeleteAction::make(),
             ])
             ->toolbarActions([
+                BulkAction::make('deleteSelectedOrders')
+                    ->label('Delete Selected')
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->button()
+                    ->requiresConfirmation()
+                    ->modalHeading('Delete selected orders?')
+                    ->modalDescription('Are you sure you want to permanently delete all selected orders?')
+                    ->modalSubmitActionLabel('Yes, Delete All Selected')
+                    ->action(function (Collection $records): void {
+                        $ids = $records->pluck('id')->all();
+                        if ($ids !== []) {
+                            Order::query()->whereIn('id', $ids)->delete();
+                            Notification::make()->success()->title(count($ids).' order(s) deleted')->send();
+                        }
+                    })
+                    ->deselectRecordsAfterCompletion(),
+
                 BulkActionGroup::make([
                     BulkAction::make('bulkDownloadInvoices')
                         ->label('Download Invoices (PDF)')
