@@ -34,7 +34,7 @@ const BuyNowButton = ({ product }) => {
   return (
     <button
       onClick={handleBuyNow}
-      className="w-full bg-[var(--color-button)] text-white font-poppins py-2 rounded-sm text-xs sm:text-sm font-medium hover:bg-black transition-colors cursor-pointer h-9 sm:h-10 flex items-center justify-center"
+      className="w-full bg-[var(--color-button)] text-white font-poppins py-1.5 sm:py-2 rounded-md text-xs sm:text-sm font-medium hover:bg-black transition-colors cursor-pointer h-8.5 sm:h-10 flex items-center justify-center"
     >
       {product.productType === "variable" && !product.variantId ? "Choose Options" : "Buy Now"}
     </button>

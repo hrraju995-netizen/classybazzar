@@ -28,18 +28,22 @@ const BestSelling = ({ config = {} }) => {
   if (!products.length) return null;
 
   return (
-    <section className='w-full py-10 md:py-16'>
-      <div className='container mx-auto px-4 md:px-0'>
-        <div className='flex flex-wrap items-end justify-between gap-4'>
-          <SectionHeading
-            subHeading={config.eyebrow || 'This Month'}
-            heading={config.title || 'Best Selling Products'}
-          />
-          <div className='flex items-center gap-2.5 shrink-0'>
+    <section className='w-full py-8 sm:py-10 md:py-16'>
+      <div className='container mx-auto px-3 sm:px-4 md:px-0'>
+        <SectionHeading
+          subHeading={config.eyebrow || 'This Month'}
+          heading={config.title || 'Best Selling Products'}
+        />
+
+        <div className='flex items-center justify-between border-t border-gray-100 pt-4 mt-1 gap-3'>
+          <Button TagName={Link} href='/products?sort=best-selling' className='!py-2 !px-4 md:!py-2.5 md:!px-6 !text-xs sm:!text-sm'>
+            View All
+          </Button>
+          <div className='flex items-center gap-2 shrink-0'>
             <button
               type='button'
               aria-label='Previous best selling'
-              className='best-prev w-10 h-10 rounded-full flex items-center justify-center cursor-pointer shadow-xs hover:opacity-90 transition'
+              className='best-prev w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center cursor-pointer shadow-xs hover:opacity-90 transition'
               style={{ backgroundColor: 'var(--color-button)', color: 'var(--color-button-text)' }}
             >
               <FiChevronLeft size={18} />
@@ -47,30 +51,29 @@ const BestSelling = ({ config = {} }) => {
             <button
               type='button'
               aria-label='Next best selling'
-              className='best-next w-10 h-10 rounded-full flex items-center justify-center cursor-pointer shadow-xs hover:opacity-90 transition'
+              className='best-next w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center cursor-pointer shadow-xs hover:opacity-90 transition'
               style={{ backgroundColor: 'var(--color-button)', color: 'var(--color-button-text)' }}
             >
               <FiChevronRight size={18} />
             </button>
-            <Button TagName={Link} href='/products?sort=best-selling'>
-              View All
-            </Button>
           </div>
         </div>
 
-        <div className='mt-8'>
+        <div className='mt-6 sm:mt-8'>
           <Swiper
             modules={[Navigation]}
             navigation={{ prevEl: '.best-prev', nextEl: '.best-next' }}
-            spaceBetween={18}
+            spaceBetween={10}
             breakpoints={{
-              320: { slidesPerView: 2 },
-              768: { slidesPerView: 3 },
-              1024: { slidesPerView: 4 },
+              320: { slidesPerView: 2, spaceBetween: 10 },
+              640: { slidesPerView: 2, spaceBetween: 16 },
+              768: { slidesPerView: 3, spaceBetween: 18 },
+              1024: { slidesPerView: 4, spaceBetween: 20 },
             }}
+            className='equal-height-swiper'
           >
             {products.slice(0, limit).map((product) => (
-              <SwiperSlide key={product.id}>
+              <SwiperSlide key={product.id} className='!h-auto flex'>
                 <ProductCard product={product} />
               </SwiperSlide>
             ))}

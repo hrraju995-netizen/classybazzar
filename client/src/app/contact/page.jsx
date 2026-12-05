@@ -2,10 +2,15 @@ import ContactFormSection from "@/components/ContacFormSection";
 import SubBanner from "@/components/SubBanner";
 import { getSettingsSafe } from "@/lib/api/misc";
 
-export const metadata = {
-  title: "Contact",
-  description: "Contact Classybazar customer support",
-};
+export async function generateMetadata() {
+  const settings = await getSettingsSafe();
+  const phone = settings?.contact?.phone ? ` (${settings.contact.phone})` : "";
+  return {
+    title: "Contact Us",
+    description: `Contact ${settings?.site?.name || "Classy Bazar"} customer support${phone} for orders, inquiries, and assistance across Bangladesh.`,
+    alternates: { canonical: "/contact" },
+  };
+}
 
 const Contact = async () => {
   const settings = await getSettingsSafe();

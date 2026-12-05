@@ -62,19 +62,21 @@ const FlashSales = ({ config = {}, startsAt = null, endsAt = null }) => {
             </div>
           }
         />
-        <div className='mt-8'>
+        <div className='mt-6 sm:mt-8'>
           <Swiper
             modules={[Navigation]}
             navigation={{ prevEl: '.flash-prev', nextEl: '.flash-next' }}
-            spaceBetween={18}
+            spaceBetween={10}
             breakpoints={{
-              320: { slidesPerView: 2 },
-              768: { slidesPerView: 3 },
-              1024: { slidesPerView: 4 },
+              320: { slidesPerView: 2, spaceBetween: 10 },
+              640: { slidesPerView: 2, spaceBetween: 16 },
+              768: { slidesPerView: 3, spaceBetween: 18 },
+              1024: { slidesPerView: 4, spaceBetween: 20 },
             }}
+            className='equal-height-swiper'
           >
             {products.slice(0, limit).map((product) => (
-              <SwiperSlide key={product.id}>
+              <SwiperSlide key={product.id} className='!h-auto flex'>
                 <ProductCard product={product} />
               </SwiperSlide>
             ))}

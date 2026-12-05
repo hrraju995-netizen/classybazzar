@@ -50,7 +50,7 @@ const AddToCartButton = ({ product, quantity = 1 }) => {
   return (
     <button
       onClick={handleAddToCart}
-      className="group/cart relative flex items-center justify-center w-full bg-black text-white transition-all duration-300 rounded-sm text-xs sm:text-sm font-medium font-poppins h-9 sm:h-10 overflow-hidden cursor-pointer"
+      className="group/cart relative flex items-center justify-center w-full bg-black text-white transition-all duration-300 rounded-md text-xs sm:text-sm font-medium font-poppins h-8.5 sm:h-10 overflow-hidden cursor-pointer"
     >
       <span className="transition-all duration-300 group-hover/cart:-translate-y-10 group-hover/cart:opacity-0">
         {product.productType === "variable" && !product.variantId ? "Choose Options" : "Add To Cart"}

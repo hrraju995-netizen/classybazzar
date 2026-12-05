@@ -19,6 +19,11 @@ const ThemeStyles = ({ theme = {} }) => {
     textColor = '#111827',
     fontHeading = 'Poppins',
     fontBody = 'Inter',
+    breadcrumbMode = 'image',
+    breadcrumbImage = null,
+    breadcrumbBgColor = '#ffffff',
+    breadcrumbOverlayOpacity = 60,
+    breadcrumbTextColor = '#111827',
   } = theme;
 
   const uniqueFonts = [...new Set([fontHeading, fontBody].filter(Boolean))];
@@ -28,6 +33,18 @@ const ThemeStyles = ({ theme = {} }) => {
   const googleFontHref = uniqueFonts.length
     ? `https://fonts.googleapis.com/css2?${googleFontQuery}&display=swap`
     : null;
+
+  const overlayAlpha =
+    breadcrumbMode === 'color'
+      ? 1
+      : Math.max(0, Math.min(0.95, Number(breadcrumbOverlayOpacity ?? 60) / 100));
+
+  const breadcrumbCustomRule =
+    breadcrumbMode === 'color'
+      ? `.breadcrumb-banner { background-image: none !important; background-color: ${breadcrumbBgColor} !important; }`
+      : breadcrumbImage
+      ? `.breadcrumb-banner { background-image: url("${breadcrumbImage}") !important; }`
+      : '';
 
   const css = `
     :root {
@@ -48,11 +65,15 @@ const ThemeStyles = ({ theme = {} }) => {
       --color-body-bg: ${bodyBackground};
       --color-card-bg: ${cardBackground};
       --color-text: ${textColor};
+      --breadcrumb-bg-color: ${breadcrumbBgColor};
+      --breadcrumb-overlay-opacity: ${overlayAlpha};
+      --breadcrumb-text-color: ${breadcrumbTextColor};
       --font-heading: '${fontHeading}', sans-serif;
       --font-body: '${fontBody}', sans-serif;
       --font-poppins: '${fontBody}', sans-serif;
       --font-inter: '${fontBody}', sans-serif;
     }
+    ${breadcrumbCustomRule}
     body, .font-poppins, .font-sans, .font-inter {
       font-family: var(--font-body) !important;
     }

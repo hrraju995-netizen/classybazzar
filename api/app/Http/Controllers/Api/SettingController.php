@@ -23,13 +23,18 @@ class SettingController extends Controller
         return response()->json([
             'site' => [
                 'name' => Setting::get('site.name', 'Classybazar'),
+                'alternateNames' => Setting::get('site.alternate_names', 'Classy Bazar, ClassybazarBD, classybazarbd.com'),
+                'url' => rtrim((string) Setting::get('site.url', config('services.storefront.url', 'https://www.classybazarbd.com')), '/'),
                 'tagline' => Setting::get('site.tagline', 'Gadgets & Accessories Store'),
                 'logo' => Media::url(Setting::get('site.logo') ?: 'branding/header-logo.png'),
                 'footerLogo' => Media::url(Setting::get('site.footer_logo') ?: 'branding/footer-logo.png'),
                 'favicon' => Media::url(Setting::get('site.favicon') ?: 'branding/favicon.png'),
-                'metaTitle' => Setting::get('site.meta_title', 'Classybazar — Best Gadgets & Online Shopping in Bangladesh'),
-                'metaDescription' => Setting::get('site.meta_description', 'Shop genuine gadgets, electronics, fashion, and lifestyle essentials at Classybazar with fast delivery across Bangladesh.'),
-                'metaKeywords' => Setting::get('site.meta_keywords', 'classybazar, online shopping bangladesh, gadgets, electronics, fashion'),
+                'ogImage' => Media::url(Setting::get('site.og_image') ?: (Setting::get('site.logo') ?: 'branding/header-logo.png')),
+                'metaTitle' => Setting::get('site.meta_title', 'Classy Bazar — Best Gadgets, Electronics & Online Shopping in Bangladesh'),
+                'metaDescription' => Setting::get('site.meta_description', 'Shop genuine gadgets, electronics, fashion, and lifestyle essentials at Classy Bazar (classybazarbd.com) with Cash on Delivery & fast shipping across Bangladesh.'),
+                'metaKeywords' => Setting::get('site.meta_keywords', 'classybazar, classybazarbd, classybazarbd.com, classy bazar, online shopping bangladesh, gadgets, electronics, fashion'),
+                'googleVerification' => $this->cleanVerificationCode((string) Setting::get('site.google_verification', '')),
+                'allowIndexing' => (bool) Setting::get('site.allow_indexing', true),
             ],
 
             'theme' => [
@@ -52,6 +57,26 @@ class SettingController extends Controller
                 'textColor' => Setting::get('theme.text_color', '#111827'),
                 'fontHeading' => Setting::get('theme.font_heading', 'Poppins'),
                 'fontBody' => Setting::get('theme.font_body', 'Inter'),
+                'breadcrumbMode' => Setting::get('theme.breadcrumb_mode', 'image'),
+                'breadcrumbImage' => Media::url(Setting::get('theme.breadcrumb_image')),
+                'breadcrumbBgColor' => Setting::get('theme.breadcrumb_bg_color', '#ffffff'),
+                'breadcrumbOverlayOpacity' => (int) Setting::get('theme.breadcrumb_overlay_opacity', 60),
+                'breadcrumbTextColor' => Setting::get('theme.breadcrumb_text_color', '#111827'),
+            ],
+
+            'about' => [
+                'bannerTitle' => Setting::get('about.banner_title', 'About Us'),
+                'storyHeading' => Setting::get('about.story_heading', 'Our Story'),
+                'storyContent' => Setting::get('about.story_content', self::defaultAboutStoryHtml()),
+                'image' => Media::url(Setting::get('about.image')),
+                'imageBgColor' => Setting::get('about.image_bg_color', '#fce7f3'),
+                'cards' => $this->aboutCards(),
+                'showPromise' => (bool) Setting::get('about.show_promise', true),
+                'promiseHeading' => Setting::get('about.promise_heading', 'Our Promise'),
+                'promiseText' => Setting::get('about.promise_text', 'Authentic products, fair pricing, timely delivery, and respect for our customers. Your trust is our greatest asset. We strive to deliver your products across Bangladesh in the fastest possible time.'),
+                'showSupport' => (bool) Setting::get('about.show_support', true),
+                'metaTitle' => Setting::get('about.meta_title', 'About Us'),
+                'metaDescription' => Setting::get('about.meta_description', 'Learn about Classy Bazar — trusted online shopping platform in Bangladesh bringing essential and trendy products with reliable service.'),
             ],
 
             'header' => [
@@ -83,13 +108,6 @@ class SettingController extends Controller
                 'supportItems' => Setting::get('home.support_items', $this->defaultSupportItems()),
                 'flashSaleStartsAt' => Setting::get('home.flash_sale_starts_at') ?: null,
                 'flashSaleEndsAt' => Setting::get('home.flash_sale_ends_at') ?: null,
-            ],
-
-            'auth' => [
-                'requireEmailOtp' => (bool) Setting::get('auth.require_email_otp', true),
-                'requirePhoneOtp' => (bool) Setting::get('auth.require_phone_otp', true),
-                'googleOAuthEnabled' => filled(Setting::get('auth.google_client_id')) && filled(Setting::get('auth.google_client_secret')),
-                'googleClientId' => Setting::get('auth.google_client_id') ?: null,
             ],
 
             'contact' => [
@@ -167,6 +185,7 @@ class SettingController extends Controller
                 'smsConfigured' => filled(Setting::get('auth.sms_api_key')) || filled(Setting::get('auth.sms_custom_url')),
                 'googleClientId' => (string) (Setting::get('auth.google_client_id') ?: config('services.google.client_id', '')),
                 'googleConfigured' => filled(Setting::get('auth.google_client_id') ?: config('services.google.client_id')),
+                'googleOAuthEnabled' => filled(Setting::get('auth.google_client_id')) && filled(Setting::get('auth.google_client_secret')),
             ],
 
             'menus' => $this->menus(),
@@ -271,6 +290,8 @@ class SettingController extends Controller
             ->filter(fn($slide) => is_array($slide) && ($slide['is_active'] ?? true) && filled($slide['image'] ?? null))
             ->map(fn(array $slide) => [
                 'image' => Media::url($slide['image']),
+                'mobileImage' => filled($slide['mobile_image'] ?? null) ? Media::url($slide['mobile_image']) : null,
+                'imageFit' => $slide['image_fit'] ?? 'full',
                 'bannerMode' => $slide['banner_mode'] ?? 'custom_text',
                 'showButton' => (bool) ($slide['show_button'] ?? true),
                 'buttonPosition' => $slide['button_position'] ?? 'bottom-left',
@@ -292,6 +313,66 @@ class SettingController extends Controller
             ])
             ->values()
             ->all();
+    }
+
+    public static function defaultAboutStoryHtml(): string
+    {
+        return '<p>Welcome to <strong>Classy Bazar</strong>! We are a trusted online shopping platform in Bangladesh, bringing essential and trendy products together under one roof with budget-friendly prices and reliable customer service.</p>'
+            . '<p>Our goal is not just selling products; we believe in building long-term relationships with every single customer by maintaining proper quality, correct pricing, and on-time delivery.</p>';
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public static function defaultAboutCards(): array
+    {
+        return [
+            [
+                'icon' => 'fire',
+                'title' => 'Our Purpose',
+                'body' => 'We believe that online shopping should be easy, secure, and hassle-free. That is why we carefully select every single product keeping quality, practical needs, and customer satisfaction in mind.',
+            ],
+            [
+                'icon' => 'offer',
+                'title' => 'What We Offer',
+                'body' => "• Lifestyle Products\n• Electronics & Gadgets\n• Home & Kitchen Items\n• Fashion & Accessories\n• Islamic Decor & Travel Gear",
+            ],
+            [
+                'icon' => 'star',
+                'title' => 'Why Classy Bazar?',
+                'body' => "✅ 100% Quality Checked\n✅ Reliable Delivery Service\n✅ Cash on Delivery Facility\n✅ Fast Customer Support",
+            ],
+        ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    protected function aboutCards(): array
+    {
+        $saved = Setting::get('about.cards');
+        if (! is_array($saved) || count($saved) === 0) {
+            return self::defaultAboutCards();
+        }
+
+        return collect($saved)
+            ->filter(fn ($c) => is_array($c) && filled($c['title'] ?? null))
+            ->map(fn (array $c) => [
+                'icon' => $c['icon'] ?? 'star',
+                'title' => (string) ($c['title'] ?? ''),
+                'body' => (string) ($c['body'] ?? ''),
+            ])
+            ->values()
+            ->all();
+    }
+
+    protected function cleanVerificationCode(string $raw): ?string
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return null;
+        }
+        if (preg_match('/content=["\']([^"\']+)["\']/i', $raw, $m)) {
+            return trim($m[1]);
+        }
+
+        return $raw;
     }
 
     /** @return array<int, array<string, mixed>> */

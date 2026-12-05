@@ -4,6 +4,35 @@ import SubBanner from "@/components/SubBanner";
 import Pagination from "@/components/Pagination";
 import { getCategories, getProducts } from "@/lib/api/products";
 
+export async function generateMetadata({ searchParams }) {
+  const resolved = await searchParams;
+  const category = resolved?.category && resolved.category !== "all" ? resolved.category : null;
+  const query = resolved?.q ? String(resolved.q).trim() : null;
+
+  if (query) {
+    return {
+      title: `Search "${query}"`,
+      description: `Browse search results for "${query}" with fast Cash on Delivery across Bangladesh.`,
+      alternates: { canonical: "/products" },
+    };
+  }
+
+  if (category) {
+    const readable = category.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    return {
+      title: `${readable} Products`,
+      description: `Shop authentic ${readable} products online in Bangladesh at best prices with Cash on Delivery.`,
+      alternates: { canonical: `/products?category=${encodeURIComponent(category)}` },
+    };
+  }
+
+  return {
+    title: "All Products",
+    description: "Explore all gadgets, electronics, fashion, and lifestyle products with fast delivery across Bangladesh.",
+    alternates: { canonical: "/products" },
+  };
+}
+
 const ProductsPage = async ({ searchParams }) => {
   const resolvedSearchParams = await searchParams;
   const selectedCategory = resolvedSearchParams.category || "all";

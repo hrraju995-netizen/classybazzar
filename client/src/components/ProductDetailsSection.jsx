@@ -222,16 +222,16 @@ const ProductDetailsSection = ({ product }) => {
   const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(variationMessage)}`;
 
   return (
-    <div className="pt-4 sm:pt-8 pb-12 sm:pb-16 px-4 md:px-8 lg:px-16 text-black select-none font-poppins">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-16 items-start">
-        <div className="lg:col-span-7 flex flex-row gap-2.5 sm:gap-4 items-start w-full">
-          {/* Thumbnails Column on the Left (Matches Image 2) */}
-          <div className="flex flex-col gap-2 shrink-0 w-14 sm:w-16 md:w-20 max-h-[380px] sm:max-h-[480px] md:max-h-[520px] overflow-y-auto no-scrollbar pb-1">
+    <div className="pt-2 sm:pt-8 pb-10 sm:pb-16 px-0 md:px-6 lg:px-12 text-black select-none font-poppins">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-14 items-start">
+        <div className="lg:col-span-7 flex flex-col-reverse sm:flex-row gap-3 sm:gap-4 items-stretch sm:items-start w-full">
+          {/* Thumbnails Strip: Horizontal below main image on phone, vertical on left on sm+ */}
+          <div className="flex flex-row sm:flex-col gap-2 shrink-0 w-full sm:w-16 md:w-20 sm:max-h-[480px] md:max-h-[520px] overflow-x-auto sm:overflow-y-auto no-scrollbar pb-1">
             {productImages.map((img, index) => (
               <button
                 key={index}
                 onClick={() => setSelectedImage(index)}
-                className={`w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 bg-white p-1 rounded-xl border-2 transition-all flex items-center justify-center shrink-0 cursor-pointer ${
+                className={`w-16 h-16 md:w-20 md:h-20 bg-white p-1 rounded-xl border-2 transition-all flex items-center justify-center shrink-0 cursor-pointer ${
                   selectedImage === index ? 'border-[var(--color-primary,#eb6e1b)]' : 'border-gray-200 hover:border-gray-400'
                 }`}
               >
@@ -242,10 +242,10 @@ const ProductDetailsSection = ({ product }) => {
             ))}
           </div>
 
-          {/* Main Product Image Large Rounded Card on the Right (Matches Image 2) */}
+          {/* Main Product Image Large Rounded Card */}
           <div
             onClick={() => setIsOpenPopup(true)}
-            className="flex-1 aspect-square bg-white border border-gray-100 rounded-2xl relative group overflow-hidden shadow-xs cursor-zoom-in flex items-center justify-center shrink-0 sm:shrink"
+            className="w-full sm:flex-1 aspect-square bg-white border border-gray-100 rounded-2xl relative group overflow-hidden shadow-xs cursor-zoom-in flex items-center justify-center"
           >
             <button
               onClick={(e) => {

@@ -9,6 +9,7 @@ import MenuBar from "@/components/MenuBar";
 import MultiChatFAB from "@/components/MultiChatFAB";
 import ThemeStyles from "@/components/site/ThemeStyles";
 import TrackingScripts from "@/components/site/TrackingScripts";
+import SeoJsonLd from "@/components/site/SeoJsonLd";
 import { getSettingsSafe } from "@/lib/api/misc";
 import CartDrawer from "@/components/CartDrawer";
 
@@ -24,22 +25,91 @@ const inter = Inter({
   weight: ["400", "500", "600", "700"],
 });
 
-/** Title, description, keywords and favicon all come from the admin panel. */
+function resolveSiteUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim().replace(/\/+$/, "");
+  const candidate = trimmed
+    ? /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`
+    : process.env.NEXT_PUBLIC_SITE_URL || "https://www.classybazarbd.com";
+  try {
+    return new URL(candidate);
+  } catch {
+    return new URL("https://www.classybazarbd.com");
+  }
+}
+
+/** Title, description, keywords, OpenGraph, robots, and Search Console verification come from the admin panel. */
 export async function generateMetadata() {
   const settings = await getSettingsSafe();
-  const siteName = settings.site?.name || "Classybazar";
-  const defaultTitle = settings.site?.metaTitle || siteName;
-  const description = settings.site?.metaDescription || settings.site?.tagline || undefined;
-  const keywords = settings.site?.metaKeywords || undefined;
+  const site = settings.site || {};
+  const siteName = site.name || "Classy Bazar";
+  const defaultTitle =
+    site.metaTitle || `${siteName} — Best Gadgets & Online Shopping in Bangladesh`;
+  const description =
+    site.metaDescription ||
+    site.tagline ||
+    "Shop genuine gadgets, electronics, fashion, and lifestyle essentials at Classy Bazar with fast delivery across Bangladesh.";
+  const keywords = site.metaKeywords || undefined;
+  const metadataBase = resolveSiteUrl(site.url);
+  const allowIndexing = site.allowIndexing !== false;
+  const ogImage = site.ogImage || site.logo || undefined;
 
   return {
+    metadataBase,
+    applicationName: siteName,
     title: {
       default: defaultTitle,
       template: `%s | ${siteName}`,
     },
     description,
     keywords,
-    icons: settings.site?.favicon ? { icon: settings.site.favicon } : undefined,
+    alternates: {
+      canonical: "/",
+    },
+    robots: allowIndexing
+      ? {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            "max-video-preview": -1,
+            "max-image-preview": "large",
+            "max-snippet": -1,
+          },
+        }
+      : { index: false, follow: false },
+    openGraph: {
+      type: "website",
+      locale: "en_US",
+      url: metadataBase.toString(),
+      siteName,
+      title: defaultTitle,
+      description,
+      ...(ogImage
+        ? {
+            images: [
+              {
+                url: ogImage,
+                width: 1200,
+                height: 630,
+                alt: siteName,
+              },
+            ],
+          }
+        : {}),
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: defaultTitle,
+      description,
+      ...(ogImage ? { images: [ogImage] } : {}),
+    },
+    ...(site.googleVerification
+      ? { verification: { google: site.googleVerification } }
+      : {}),
+    icons: site.favicon ? { icon: site.favicon, apple: site.favicon } : undefined,
   };
 }
 
@@ -54,6 +124,7 @@ export default async function RootLayout({ children }) {
     >
       <head>
         <ThemeStyles theme={settings.theme} />
+        <SeoJsonLd settings={settings} />
       </head>
       <body suppressHydrationWarning className="min-h-full flex flex-col">
         <TrackingScripts tracking={settings.tracking} />

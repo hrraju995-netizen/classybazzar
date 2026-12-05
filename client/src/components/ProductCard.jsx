@@ -93,15 +93,15 @@ export default function ProductCard({ product }) {
         }
         setTouchStartX(null);
       }}
-      style={{ backgroundColor: "var(--color-card-bg, #F5F5F5)" }}
-      className="group w-full mx-auto rounded-lg overflow-hidden hover:shadow-xl sm:hover:-translate-y-1.5 transition-all duration-300 border border-gray-100 hover:border-gray-200 will-change-transform flex flex-col justify-between h-full"
+      style={{ backgroundColor: "var(--color-card-bg, #ffffff)" }}
+      className="group w-full mx-auto rounded-xl overflow-hidden shadow-2xs hover:shadow-xl sm:hover:-translate-y-1 transition-all duration-300 border border-gray-200/80 hover:border-gray-300 will-change-transform flex flex-col justify-between h-full"
     >
-      <Link href={`/products/${product.slug || product.id}`} className="block flex-1">
-        <div className="relative w-full h-[165px] sm:h-[210px] md:h-[250px] flex items-center justify-center p-1 sm:p-2 rounded-t-md overflow-hidden bg-white">
+      <Link href={`/products/${product.slug || product.id}`} className="flex flex-col flex-1">
+        <div className="relative w-full aspect-square sm:aspect-auto sm:h-[210px] md:h-[240px] flex items-center justify-center overflow-hidden bg-white border-b border-gray-100">
           {/* Top-Left: Discount % Badge (#5) */}
           {hasDiscount && discountPct > 0 && (
             <span
-              className="absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded text-[10px] sm:text-xs font-bold text-white shadow-xs select-none"
+              className="absolute top-2 left-2 z-10 px-1.5 sm:px-2 py-0.5 rounded text-[10px] sm:text-xs font-bold text-white leading-tight shadow-2xs select-none"
               style={{ backgroundColor: "var(--color-badge, #DB4444)" }}
             >
               -{discountPct}%
@@ -109,13 +109,13 @@ export default function ProductCard({ product }) {
           )}
 
           {/* Top-Right: In Stock / Out of Stock Badge (#19) */}
-          <div className="absolute top-2.5 right-2.5 z-10 flex flex-col items-end gap-1.5">
+          <div className="absolute top-2 right-2 z-10 flex flex-col items-end gap-1.5">
             {product?.stock > 0 ? (
-              <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] sm:text-[11px] font-semibold shadow-2xs">
+              <span className="px-1.5 sm:px-2 py-0.5 bg-emerald-50/95 text-emerald-700 border border-emerald-200 rounded text-[9px] sm:text-[11px] font-semibold leading-tight shadow-2xs">
                 In Stock
               </span>
             ) : (
-              <span className="px-2 py-0.5 bg-red-50 text-red-600 border border-red-200 rounded text-[10px] sm:text-[11px] font-semibold shadow-2xs">
+              <span className="px-1.5 sm:px-2 py-0.5 bg-red-50/95 text-red-600 border border-red-200 rounded text-[9px] sm:text-[11px] font-semibold leading-tight shadow-2xs">
                 Out of Stock
               </span>
             )}
@@ -136,7 +136,7 @@ export default function ProductCard({ product }) {
               style={{ transform: `translateX(-${activeIndex * 100}%)` }}
             >
               {allImages.map((imgUrl, idx) => (
-                <div key={idx} className="relative min-w-full h-full flex items-center justify-center p-2">
+                <div key={idx} className="relative min-w-full h-full flex items-center justify-center p-2 sm:p-3">
                   <Image
                     src={imgUrl}
                     height={250}
@@ -151,7 +151,7 @@ export default function ProductCard({ product }) {
 
           {/* Dots indicator when multiple images exist */}
           {allImages.length > 1 && (
-            <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 bg-black/20 backdrop-blur-[1px] px-2 py-0.5 rounded-full">
+            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 bg-black/30 backdrop-blur-[2px] px-2 py-0.5 rounded-full">
               {allImages.map((_, idx) => (
                 <span
                   key={idx}
@@ -164,35 +164,37 @@ export default function ProductCard({ product }) {
           )}
         </div>
 
-        <div className="pt-3 pb-2 flex flex-col space-y-1 sm:space-y-1.5 px-2.5 sm:px-3">
-          <h3 className="text-xs sm:text-sm md:text-base font-medium text-black tracking-wide truncate font-poppins leading-tight">
+        <div className="pt-2.5 pb-2 px-2.5 sm:px-3 flex flex-col flex-1">
+          <h3 className="text-xs sm:text-sm md:text-[15px] font-medium text-gray-900 line-clamp-2 min-h-[2rem] sm:min-h-[2.5rem] font-poppins leading-snug">
             {product.title}
           </h3>
 
-          {/* Price Row: Discount Price + Regular Crossed-Out Price (#5) */}
-          <div className="flex items-center flex-wrap gap-2">
-            <span className="text-[#DB4444] text-sm sm:text-base font-bold">
-              <span className="font-bold text-xs sm:text-sm font-inter text-black mr-0.5">৳</span>
-              {product.productType === "variable" ? "From " : ""}
-              {currentPrice}
-            </span>
-            {hasDiscount && displayRegularPrice > currentPrice && (
-              <span className="text-gray-400 text-xs sm:text-sm line-through font-normal">
-                ৳{displayRegularPrice}
+          <div className="mt-auto pt-1.5 space-y-0.5">
+            {/* Price Row: Discount Price + Regular Crossed-Out Price (#5) */}
+            <div className="flex items-baseline flex-wrap gap-1.5">
+              <span className="text-[#DB4444] text-sm sm:text-base font-bold leading-tight">
+                <span className="font-bold text-xs sm:text-sm font-inter text-black mr-0.5">৳</span>
+                {product.productType === "variable" ? "From " : ""}
+                {currentPrice}
               </span>
+              {hasDiscount && displayRegularPrice > currentPrice && (
+                <span className="text-gray-400 text-[11px] sm:text-sm line-through font-normal leading-tight">
+                  ৳{displayRegularPrice}
+                </span>
+              )}
+            </div>
+
+            {/* Wholesale summary line */}
+            {product.isWholesale && product.wholesalePrice && (
+              <p className="text-[10px] sm:text-xs font-semibold text-emerald-700 truncate pt-0.5">
+                Wholesale ৳{product.wholesalePrice}/unit (Min {product.wholesaleMinQuantity})
+              </p>
             )}
           </div>
-
-          {/* Wholesale summary line (no longer collides with In Stock badge) */}
-          {product.isWholesale && product.wholesalePrice && (
-            <p className="text-[11px] font-semibold text-emerald-700 sm:text-xs truncate pt-0.5">
-              Wholesale ৳{product.wholesalePrice}/unit (Min {product.wholesaleMinQuantity})
-            </p>
-          )}
         </div>
       </Link>
 
-      <div className="flex flex-col gap-1.5 sm:gap-2 px-2.5 sm:px-3 pb-3 sm:pb-4">
+      <div className="flex flex-col gap-1.5 sm:gap-2 px-2.5 sm:px-3 pb-2.5 sm:pb-3.5">
         <AddToCartButton product={product} />
         <BuyNowButton product={product} />
       </div>

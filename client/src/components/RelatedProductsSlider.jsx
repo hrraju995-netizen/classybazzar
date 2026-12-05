@@ -9,28 +9,26 @@ export default function RelatedProductsSlider({ relatedProducts }) {
     <div className="w-full relative pt-4">
       <Swiper
         modules={[Autoplay]}
-        spaceBetween={16}
-        slidesPerView={1}
+        spaceBetween={10}
+        slidesPerView={2}
         observer={true}
         observeParents={true}
         watchOverflow={true}
         autoplay={{
-          delay: 1000,
+          delay: 2500,
           disableOnInteraction: false,
           pauseOnMouseEnter: true,
         }}
         breakpoints={{
-          450: { slidesPerView: 1.5, spaceBetween: 16 },
           640: { slidesPerView: 2, spaceBetween: 16 },
-          768: { slidesPerView: 2.5, spaceBetween: 20 },
-          1024: { slidesPerView: 3, spaceBetween: 24 },
-          1280: { slidesPerView: 4, spaceBetween: 24 },
+          768: { slidesPerView: 3, spaceBetween: 18 },
+          1024: { slidesPerView: 4, spaceBetween: 20 },
         }}
-        className="mySwiper !overflow-visible"
+        className="mySwiper equal-height-swiper !overflow-visible"
       >
         {relatedProducts.map((product) => (
-          <SwiperSlide key={product.id} className="!h-auto">
-            <div className="pb-4">
+          <SwiperSlide key={product.id} className="!h-auto flex">
+            <div className="pb-4 w-full flex">
               <ProductCard product={product} />
             </div>
           </SwiperSlide>
