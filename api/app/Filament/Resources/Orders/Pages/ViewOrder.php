@@ -51,6 +51,8 @@ class ViewOrder extends ViewRecord
                         )),
                 ]),
 
+            OrdersTable::makeSendToCourierAction(),
+
             Action::make('updateStatus')
                 ->label('Update status')
                 ->icon('heroicon-o-truck')

@@ -47,6 +47,79 @@ class PathaoCourier
         58 => 'Pabna (City ID: 58)',
     ];
 
+    /** @var array<int, string> */
+    public const DELIVERY_TYPES = [
+        48 => 'Normal Delivery — 48 Hours (Standard)',
+        12 => 'On Demand / Express — 12 Hours',
+    ];
+
+    /** @var array<string, string> */
+    private const ADDRESS_ALIASES = [
+        'ঢাকা' => 'dhaka',
+        'চট্টগ্রাম' => 'chittagong',
+        'চাঁটগাঁ' => 'chittagong',
+        'chattogram' => 'chittagong',
+        'সিলেট' => 'sylhet',
+        'রাজশাহী' => 'rajshahi',
+        'খুলনা' => 'khulna',
+        'বরিশাল' => 'barisal',
+        'barishal' => 'barisal',
+        'রংপুর' => 'rangpur',
+        'ময়মনসিংহ' => 'mymensingh',
+        'ময়মনসিংহ' => 'mymensingh',
+        'কুমিল্লা' => 'comilla',
+        'cumilla' => 'comilla',
+        'গাজীপুর' => 'gazipur',
+        'নারায়ণগঞ্জ' => 'narayanganj',
+        'নারায়ণগঞ্জ' => 'narayanganj',
+        'সাভার' => 'savar',
+        'কক্সবাজার' => "cox's bazar",
+        'coxs bazar' => "cox's bazar",
+        'বগুড়া' => 'bogura',
+        'বগুড়া' => 'bogura',
+        'bogra' => 'bogura',
+        'যশোর' => 'jashore',
+        'jessore' => 'jashore',
+        'টাঙ্গাইল' => 'tangail',
+        'ফরিদপুর' => 'faridpur',
+        'নোয়াখালী' => 'noakhali',
+        'নোয়াখালী' => 'noakhali',
+        'ফেনী' => 'feni',
+        'ব্রাহ্মণবাড়িয়া' => 'brahmanbaria',
+        'ব্রাহ্মণবাড়িয়া' => 'brahmanbaria',
+        'দিনাজপুর' => 'dinajpur',
+        'কুষ্টিয়া' => 'kushtia',
+        'কুষ্টিয়া' => 'kushtia',
+        'পাবনা' => 'pabna',
+        'উত্তরা' => 'uttara',
+        'মিরপুর' => 'mirpur',
+        'ধানমন্ডি' => 'dhanmondi',
+        'মোহাম্মদপুর' => 'mohammadpur',
+        'গুলশান' => 'gulshan',
+        'বনানী' => 'banani',
+        'বাড্ডা' => 'badda',
+        'রামপুরা' => 'rampura',
+        'বসুন্ধরা' => 'bashundhara',
+        'যাত্রাবাড়ী' => 'jatrabari',
+        'যাত্রাবাড়ী' => 'jatrabari',
+        'মতিঝিল' => 'motijheel',
+        'খিলগাঁও' => 'khilgaon',
+        'মালিবাগ' => 'malibagh',
+        'তেজগাঁও' => 'tejgaon',
+        'কেরানীগঞ্জ' => 'keraniganj',
+        'পল্লবী' => 'pallabi',
+        'কাফরুল' => 'kafrul',
+        'শাহবাগ' => 'shahbag',
+        'পল্টন' => 'paltan',
+        'লালবাগ' => 'lalbagh',
+        'নিউ মার্কেট' => 'new market',
+        'ডেমরা' => 'demra',
+        'শ্যামপুর' => 'shyampur',
+        'কামরাঙ্গীরচর' => 'kamrangirchar',
+        '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4',
+        '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9',
+    ];
+
     public function hasAuthCredentials(): bool
     {
         return filled(Setting::get('courier.pathao.client_id'))
@@ -61,8 +134,90 @@ class PathaoCourier
             && filled(Setting::get('courier.pathao.store_id'));
     }
 
-    public function createConsignment(Order $order, ?int $cityId = null, ?int $zoneId = null): CourierResult
+    /**
+     * Auto-detect Pathao city_id and zone_id from a customer's shipping address
+     * (supports both Bangla and English district/thana names), falling back safely
+     * to configured merchant defaults or the first valid zone of the city.
+     *
+     * @return array{city_id: int, zone_id: int}
+     */
+    public function resolveLocationFromAddress(string $address, ?string $shippingArea = null): array
     {
+        $normalized = mb_strtolower(strtr($address, self::ADDRESS_ALIASES));
+        $normalizedClean = preg_replace('/[^a-z0-9\s\']+/', ' ', $normalized) ?? $normalized;
+
+        $cities = $this->cityOptions();
+        $defaultCityId = (int) (Setting::get('courier.pathao.city_id') ?: 1);
+        $matchedCityId = null;
+
+        // Sort cities by name length desc so specific names ("Narayanganj", "Cox's Bazar") match cleanly
+        $cityCandidates = [];
+        foreach ($cities as $id => $label) {
+            $cleanName = mb_strtolower(trim((string) preg_replace('/\s*\(.*$/', '', $label)));
+            if ($cleanName !== '') {
+                $cityCandidates[(int) $id] = $cleanName;
+            }
+        }
+        uasort($cityCandidates, fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+        foreach ($cityCandidates as $id => $cleanName) {
+            // Prioritize non-Dhaka matches first in case address ends with ", Dhaka Division" or similar, unless Dhaka itself is matched
+            if ($id !== 1 && str_contains($normalizedClean, $cleanName)) {
+                $matchedCityId = $id;
+                break;
+            }
+        }
+
+        if ($matchedCityId === null) {
+            if (str_contains($normalizedClean, 'dhaka') || $shippingArea === 'inside_dhaka') {
+                $matchedCityId = isset($cities[1]) ? 1 : ($defaultCityId ?: 1);
+            } else {
+                $matchedCityId = isset($cities[$defaultCityId]) ? $defaultCityId : (int) (array_key_first($cities) ?: 1);
+            }
+        }
+
+        $zones = $this->zoneOptions($matchedCityId);
+        $matchedZoneId = null;
+
+        $zoneCandidates = [];
+        foreach ($zones as $zId => $zLabel) {
+            $cleanZone = mb_strtolower(trim((string) preg_replace('/\s*\(.*$/', '', $zLabel)));
+            $cleanZonePlain = trim((string) preg_replace('/[^a-z0-9\s]+/', ' ', $cleanZone));
+            if ($cleanZonePlain !== '' && ! str_starts_with($cleanZonePlain, 'default')) {
+                $zoneCandidates[(int) $zId] = $cleanZonePlain;
+            }
+        }
+        uasort($zoneCandidates, fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+        foreach ($zoneCandidates as $zId => $cleanZonePlain) {
+            if (strlen($cleanZonePlain) >= 3 && str_contains($normalizedClean, $cleanZonePlain)) {
+                $matchedZoneId = $zId;
+                break;
+            }
+        }
+
+        if ($matchedZoneId === null) {
+            $defaultZoneId = (int) (Setting::get('courier.pathao.zone_id') ?: 0);
+            if ($matchedCityId === $defaultCityId && $defaultZoneId > 0 && isset($zones[$defaultZoneId])) {
+                $matchedZoneId = $defaultZoneId;
+            } else {
+                $matchedZoneId = (int) (array_key_first($zones) ?: 1);
+            }
+        }
+
+        return [
+            'city_id' => $matchedCityId,
+            'zone_id' => $matchedZoneId,
+        ];
+    }
+
+    public function createConsignment(
+        Order $order,
+        ?int $cityId = null,
+        ?int $zoneId = null,
+        ?int $deliveryType = null,
+        ?float $weight = null,
+    ): CourierResult {
         if (!$this->isConfigured()) {
             throw new CourierException(
                 'Pathao is not fully configured. Client ID, Secret, Username, Password and Store ID are required under Site Settings -> Courier API.'
@@ -76,8 +231,29 @@ class PathaoCourier
             $address = trim($address . ', Dhaka, Bangladesh', ', ');
         }
 
-        $resolvedCity = $cityId ?: (int) (Setting::get('courier.pathao.city_id') ?: 1);
-        $resolvedZone = $zoneId ?: (int) (Setting::get('courier.pathao.zone_id') ?: 1);
+        $autoLocation = ($cityId === null || $cityId <= 0 || $zoneId === null || $zoneId <= 0)
+            ? $this->resolveLocationFromAddress((string) $order->address, $order->shipping_area)
+            : null;
+
+        $resolvedCity = ($cityId !== null && $cityId > 0)
+            ? $cityId
+            : ($autoLocation['city_id'] ?? (int) (Setting::get('courier.pathao.city_id') ?: 1));
+
+        $resolvedZone = ($zoneId !== null && $zoneId > 0)
+            ? $zoneId
+            : ($autoLocation['zone_id'] ?? (int) (Setting::get('courier.pathao.zone_id') ?: 1));
+
+        // Ensure resolvedZone actually belongs to resolvedCity when live zones are available
+        $validZones = $this->zoneOptions($resolvedCity);
+        if ($validZones !== [] && ! isset($validZones[$resolvedZone])) {
+            $resolvedZone = (int) array_key_first($validZones);
+        }
+
+        $resolvedDeliveryType = in_array($deliveryType, [12, 48], true)
+            ? $deliveryType
+            : (int) (Setting::get('courier.pathao.delivery_type') ?: 48);
+
+        $resolvedWeight = max(0.5, min(10.0, (float) ($weight ?: Setting::get('courier.pathao.default_weight') ?: 0.5)));
 
         $response = Http::timeout(25)
             ->withToken($this->accessToken())
@@ -90,10 +266,10 @@ class PathaoCourier
                 'recipient_address' => $address,
                 'recipient_city' => $resolvedCity > 0 ? $resolvedCity : 1,
                 'recipient_zone' => $resolvedZone > 0 ? $resolvedZone : 1,
-                'delivery_type' => (int) (Setting::get('courier.pathao.delivery_type') ?: 48),
+                'delivery_type' => $resolvedDeliveryType,
                 'item_type' => 2, // parcel
                 'item_quantity' => max(1, (int) $order->items()->sum('quantity')),
-                'item_weight' => max(0.5, (float) (Setting::get('courier.pathao.default_weight') ?: 0.5)),
+                'item_weight' => $resolvedWeight,
                 'amount_to_collect' => $order->payment_status === 'paid'
                     ? 0
                     : (int) round(Money::toTaka($order->total)),

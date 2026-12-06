@@ -20,7 +20,9 @@ class ContactMessageResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleLeftRight;
 
-    protected static ?int $navigationSort = 5;
+    protected static \UnitEnum|string|null $navigationGroup = 'Pages & Content';
+
+    protected static ?int $navigationSort = 12;
 
     public static function canAccess(): bool
     {

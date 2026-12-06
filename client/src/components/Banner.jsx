@@ -64,7 +64,7 @@ const Banner = ({ slides = [], autoplay = true, arrows = true, delay = 4500, emb
   };
 
   const slider = (
-    <div className='group relative min-w-0 overflow-hidden custom-swiper rounded-none sm:rounded-xl shadow-xs w-full bg-neutral-950'>
+    <div className='group relative min-w-0 overflow-hidden custom-swiper rounded-xl shadow-xs w-full bg-neutral-950'>
       <Swiper
         onSwiper={setSwiperInstance}
         slidesPerView={1}

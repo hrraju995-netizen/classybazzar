@@ -51,7 +51,7 @@ class CourierManager
     /**
      * Pushes the order to the courier and records the consignment on it.
      *
-     * @param  array{city_id?: int|null, zone_id?: int|null}  $options
+     * @param  array{city_id?: int|null, zone_id?: int|null, delivery_type?: int|null, weight?: float|null}  $options
      */
     public function send(Order $order, string $courier, array $options = []): CourierResult
     {
@@ -64,8 +64,10 @@ class CourierManager
         $result = $courier === PathaoCourier::NAME
             ? $this->pathao->createConsignment(
                 $order,
-                isset($options['city_id']) ? (int) $options['city_id'] : null,
-                isset($options['zone_id']) ? (int) $options['zone_id'] : null,
+                isset($options['city_id']) && $options['city_id'] !== '' ? (int) $options['city_id'] : null,
+                isset($options['zone_id']) && $options['zone_id'] !== '' ? (int) $options['zone_id'] : null,
+                isset($options['delivery_type']) && $options['delivery_type'] !== '' ? (int) $options['delivery_type'] : null,
+                isset($options['weight']) && $options['weight'] !== '' ? (float) $options['weight'] : null,
             )
             : $this->steadfast->createConsignment($order);
 

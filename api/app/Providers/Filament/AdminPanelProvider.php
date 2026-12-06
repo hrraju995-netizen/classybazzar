@@ -6,6 +6,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -36,7 +37,23 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->font('Inter')
             ->maxContentWidth('full')
+            ->sidebarWidth('16.25rem')
             ->sidebarCollapsibleOnDesktop()
+            ->navigationGroups([
+                NavigationGroup::make('Shop & Orders')
+                    ->collapsible(),
+                NavigationGroup::make('Pages & Content')
+                    ->collapsible(),
+                NavigationGroup::make('Design & Storefront')
+                    ->collapsible()
+                    ->collapsed(),
+                NavigationGroup::make('Setup, Courier & SEO')
+                    ->collapsible()
+                    ->collapsed(),
+                NavigationGroup::make('Users & Security')
+                    ->collapsible()
+                    ->collapsed(),
+            ])
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn () => new \Illuminate\Support\HtmlString(

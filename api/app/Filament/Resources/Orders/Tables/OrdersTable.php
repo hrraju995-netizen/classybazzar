@@ -156,80 +156,7 @@ class OrdersTable
                             )),
                     ]),
 
-                Action::make('sendToCourier')
-                    ->label('Send to courier')
-                    ->icon('heroicon-o-paper-airplane')
-                    ->color('success')
-                    ->visible(fn(Order $record) => blank($record->courier_consignment_id)
-                        && !in_array($record->status, ['cancelled', 'returned', 'delivered'], true))
-                    ->schema([
-                        Select::make('courier')
-                            ->label('Courier')
-                            ->options(function () {
-                                $available = app(CourierManager::class)->available();
-
-                                return count($available) > 0
-                                    ? $available
-                                    : [
-                                        'steadfast' => 'Steadfast (configure API key in Site Settings -> Courier API)',
-                                        'pathao' => 'Pathao (configure API key in Site Settings -> Courier API)',
-                                    ];
-                            })
-                            ->live()
-                            ->native(false)
-                            ->required(),
-
-                        Select::make('city_id')
-                            ->label('Pathao Recipient City')
-                            ->options(fn() => app(PathaoCourier::class)->cityOptions())
-                            ->default(fn() => (int) (Setting::get('courier.pathao.city_id') ?: 1))
-                            ->searchable()
-                            ->native(false)
-                            ->live()
-                            ->afterStateUpdated(fn($set) => $set('zone_id', null))
-                            ->visible(fn($get) => $get('courier') === 'pathao'),
-
-                        Select::make('zone_id')
-                            ->label('Pathao Recipient Zone')
-                            ->options(fn($get) => app(PathaoCourier::class)->zoneOptions((int) ($get('city_id') ?: 1)))
-                            ->default(fn() => (int) (Setting::get('courier.pathao.zone_id') ?: 1))
-                            ->searchable()
-                            ->native(false)
-                            ->visible(fn($get) => $get('courier') === 'pathao'),
-                    ])
-                    ->modalDescription('A consignment will be created and the order marked as In Transit.')
-                    ->action(function (Order $record, array $data, CourierManager $couriers) {
-                        $available = $couriers->available();
-                        if (!isset($available[$data['courier']])) {
-                            Notification::make()->danger()
-                                ->title(ucfirst($data['courier']) . ' is not configured yet')
-                                ->body('Go to Site Settings -> Courier API and save your ' . ucfirst($data['courier']) . ' credentials first.')
-                                ->persistent()
-                                ->send();
-
-                            return;
-                        }
-
-                        try {
-                            $result = $couriers->send($record, $data['courier'], [
-                                'city_id' => $data['city_id'] ?? null,
-                                'zone_id' => $data['zone_id'] ?? null,
-                            ]);
-                        } catch (CourierException | \Throwable $e) {
-                            Notification::make()->danger()
-                                ->title('Could not create the consignment')
-                                ->body($e->getMessage())
-                                ->persistent()
-                                ->send();
-
-                            return;
-                        }
-
-                        Notification::make()->success()
-                            ->title('Consignment created')
-                            ->body('Tracking: ' . ($result->trackingCode ?? $result->consignmentId))
-                            ->send();
-                    }),
+                self::makeSendToCourierAction(),
 
                 Action::make('updateStatus')
                     ->label('Update status')
@@ -313,7 +240,27 @@ class OrdersTable
                                         ? $available
                                         : ['steadfast' => 'Steadfast (configure API key in Settings)', 'pathao' => 'Pathao (configure API key in Settings)'];
                                 })
+                                ->live()
+                                ->native(false)
                                 ->required(),
+
+                            Select::make('delivery_type')
+                                ->label('Pathao Delivery Type')
+                                ->options(PathaoCourier::DELIVERY_TYPES)
+                                ->default(fn () => (int) (Setting::get('courier.pathao.delivery_type') ?: 48))
+                                ->native(false)
+                                ->visible(fn ($get) => $get('courier') === 'pathao'),
+
+                            TextInput::make('weight')
+                                ->label('Parcel Weight (kg)')
+                                ->numeric()
+                                ->suffix('kg')
+                                ->minValue(0.5)
+                                ->maxValue(10)
+                                ->step(0.5)
+                                ->default(fn () => (float) (Setting::get('courier.pathao.default_weight') ?: 0.5))
+                                ->helperText('Recipient City & Zone are auto-detected for each order from the customer address.')
+                                ->visible(fn ($get) => $get('courier') === 'pathao'),
                         ])
                         ->requiresConfirmation()
                         ->modalHeading('Send selected orders to courier')
@@ -341,7 +288,10 @@ class OrdersTable
                                 }
 
                                 try {
-                                    $couriers->send($order, $data['courier']);
+                                    $couriers->send($order, $data['courier'], [
+                                        'delivery_type' => $data['delivery_type'] ?? null,
+                                        'weight' => $data['weight'] ?? null,
+                                    ]);
                                     $sent++;
                                 } catch (CourierException $e) {
                                     $errors[] = "{$order->order_number}: {$e->getMessage()}";
@@ -400,6 +350,124 @@ class OrdersTable
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    public static function makeSendToCourierAction(): Action
+    {
+        return Action::make('sendToCourier')
+            ->label('Send to courier')
+            ->icon('heroicon-o-paper-airplane')
+            ->color('success')
+            ->visible(fn (Order $record): bool => blank($record->courier_consignment_id)
+                && ! in_array($record->status, ['cancelled', 'returned', 'delivered'], true))
+            ->schema([
+                Placeholder::make('customer_address_preview')
+                    ->label('Customer Shipping Address')
+                    ->content(fn (Order $record): HtmlString => new HtmlString(
+                        '<div style="padding:10px 12px;border-radius:8px;background:rgba(148,163,184,0.12);font-size:13px;line-height:1.45;">'
+                        .'<strong>'.e((string) $record->customer_name).'</strong> — '.e((string) $record->phone).'<br>'
+                        .e((string) $record->address)
+                        .'</div>'
+                    )),
+
+                Select::make('courier')
+                    ->label('Courier')
+                    ->options(function (): array {
+                        $available = app(CourierManager::class)->available();
+
+                        return count($available) > 0
+                            ? $available
+                            : [
+                                'steadfast' => 'Steadfast (configure API key in Courier API settings)',
+                                'pathao' => 'Pathao (configure API key in Courier API settings)',
+                            ];
+                    })
+                    ->default(function (): ?string {
+                        $available = app(CourierManager::class)->available();
+
+                        return array_key_first($available);
+                    })
+                    ->live()
+                    ->native(false)
+                    ->required(),
+
+                Select::make('city_id')
+                    ->label('Pathao Recipient City (Auto-detected from address)')
+                    ->options(fn (): array => app(PathaoCourier::class)->cityOptions())
+                    ->default(fn (Order $record): int => app(PathaoCourier::class)
+                        ->resolveLocationFromAddress((string) $record->address, $record->shipping_area)['city_id'])
+                    ->searchable()
+                    ->native(false)
+                    ->live()
+                    ->afterStateUpdated(function ($set, $state): void {
+                        $zones = app(PathaoCourier::class)->zoneOptions((int) ($state ?: 1));
+                        $set('zone_id', array_key_first($zones) ?: 1);
+                    })
+                    ->visible(fn ($get): bool => $get('courier') === 'pathao'),
+
+                Select::make('zone_id')
+                    ->label('Pathao Recipient Zone (Auto-detected / Select area)')
+                    ->options(fn ($get, Order $record): array => app(PathaoCourier::class)->zoneOptions(
+                        (int) ($get('city_id') ?: app(PathaoCourier::class)->resolveLocationFromAddress((string) $record->address, $record->shipping_area)['city_id'])
+                    ))
+                    ->default(fn (Order $record): int => app(PathaoCourier::class)
+                        ->resolveLocationFromAddress((string) $record->address, $record->shipping_area)['zone_id'])
+                    ->searchable()
+                    ->native(false)
+                    ->visible(fn ($get): bool => $get('courier') === 'pathao'),
+
+                Select::make('delivery_type')
+                    ->label('Delivery Type')
+                    ->options(PathaoCourier::DELIVERY_TYPES)
+                    ->default(fn (): int => (int) (Setting::get('courier.pathao.delivery_type') ?: 48))
+                    ->native(false)
+                    ->visible(fn ($get): bool => $get('courier') === 'pathao'),
+
+                TextInput::make('weight')
+                    ->label('Parcel Weight (kg)')
+                    ->numeric()
+                    ->suffix('kg')
+                    ->minValue(0.5)
+                    ->maxValue(10)
+                    ->step(0.5)
+                    ->default(fn (): float => (float) (Setting::get('courier.pathao.default_weight') ?: 0.5))
+                    ->visible(fn ($get): bool => $get('courier') === 'pathao'),
+            ])
+            ->modalDescription('A consignment will be created and the order marked as In Transit.')
+            ->action(function (Order $record, array $data, CourierManager $couriers): void {
+                $available = $couriers->available();
+                if (! isset($available[$data['courier']])) {
+                    Notification::make()->danger()
+                        ->title(ucfirst($data['courier']).' is not configured yet')
+                        ->body('Go to Setup, Courier & SEO -> Courier API and save your '.ucfirst($data['courier']).' credentials first.')
+                        ->persistent()
+                        ->send();
+
+                    return;
+                }
+
+                try {
+                    $result = $couriers->send($record, $data['courier'], [
+                        'city_id' => $data['city_id'] ?? null,
+                        'zone_id' => $data['zone_id'] ?? null,
+                        'delivery_type' => $data['delivery_type'] ?? null,
+                        'weight' => $data['weight'] ?? null,
+                    ]);
+                } catch (CourierException|\Throwable $e) {
+                    Notification::make()->danger()
+                        ->title('Could not create the consignment')
+                        ->body($e->getMessage())
+                        ->persistent()
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()->success()
+                    ->title('Consignment created')
+                    ->body('Tracking: '.($result->trackingCode ?? $result->consignmentId))
+                    ->send();
+            });
     }
 
     /**

@@ -104,7 +104,7 @@ export default function CategorySidebar({ limit = 20, onSelect, initialCategorie
             <Link
               href={`/products?category=${category.slug}`}
               onClick={onSelect}
-              className='flex items-center justify-between px-4 py-2.5 text-sm text-gray-700 hover:text-[var(--color-primary,#eb6e1b)] hover:bg-orange-50/50 transition-colors border-b border-gray-100 last:border-b-0'
+              className='flex items-center justify-between px-4 py-2 text-sm text-gray-700 hover:text-[var(--color-primary,#eb6e1b)] hover:bg-orange-50/50 transition-colors border-b border-gray-100 last:border-b-0'
             >
               <div className='flex items-center gap-3 min-w-0'>
                 <span className='text-gray-400 group-hover/cat:text-[var(--color-primary,#eb6e1b)] transition-colors shrink-0 flex items-center justify-center w-5 h-5'>

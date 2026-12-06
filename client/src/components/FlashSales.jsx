@@ -47,8 +47,8 @@ const FlashSales = ({ config = {}, startsAt = null, endsAt = null }) => {
   if (!products.length) return null;
 
   return (
-    <section className='w-full py-12 md:py-16'>
-      <div className='container mx-auto px-4 border-b pb-12'>
+    <section className='w-full pt-4 sm:pt-5 md:pt-6 pb-8 md:pb-12'>
+      <div className='container mx-auto px-3 sm:px-4 md:px-0 border-b pb-8 md:pb-10'>
         <SectionHeading
           subHeading={config.eyebrow || 'Today'}
           heading={config.title || 'Flash Sales'}

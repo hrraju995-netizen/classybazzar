@@ -18,6 +18,8 @@ class ProductResource extends Resource
 {
     protected static ?string $model = Product::class;
 
+    protected static \UnitEnum|string|null $navigationGroup = 'Shop & Orders';
+
     protected static ?int $navigationSort = 2;
 
     protected static ?string $recordTitleAttribute = 'title';

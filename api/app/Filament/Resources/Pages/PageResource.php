@@ -18,7 +18,9 @@ class PageResource extends Resource
 {
     protected static ?string $model = Page::class;
 
-    protected static ?int $navigationSort = 70;
+    protected static \UnitEnum|string|null $navigationGroup = 'Pages & Content';
+
+    protected static ?int $navigationSort = 10;
 
     protected static ?string $recordTitleAttribute = 'title';
 

@@ -28,7 +28,9 @@ class MyAccountPage extends Page implements HasForms
 
     protected static ?string $slug = 'my-account';
 
-    protected static ?int $navigationSort = 85;
+    protected static \UnitEnum|string|null $navigationGroup = 'Users & Security';
+
+    protected static ?int $navigationSort = 41;
 
     protected string $view = 'filament.pages.my-account';
 

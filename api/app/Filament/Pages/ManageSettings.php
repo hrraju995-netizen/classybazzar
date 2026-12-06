@@ -48,21 +48,27 @@ class ManageSettings extends Page implements HasForms
     private const SLIDE_COUNT = 5;
 
     private const SETTINGS_SECTIONS = [
-        'theme-settings' => ['label' => 'Theme & Colours', 'icon' => 'heroicon-o-paint-brush', 'sort' => 86],
-        'logo-favicon' => ['label' => 'Logo & Favicon', 'icon' => 'heroicon-o-sparkles', 'sort' => 87],
-        'branding' => ['label' => 'Store Identity & SEO', 'icon' => 'heroicon-o-building-storefront', 'sort' => 88],
-        'hero-slider' => ['label' => 'Hero Slider', 'icon' => 'heroicon-o-photo', 'sort' => 89],
-        'home-page' => ['label' => 'Home Page', 'icon' => 'heroicon-o-home', 'sort' => 90],
-        'about-page' => ['label' => 'About Us Page', 'icon' => 'heroicon-o-information-circle', 'sort' => 91],
-        'header' => ['label' => 'Header & Breadcrumb', 'icon' => 'heroicon-o-bars-3', 'sort' => 92],
-        'footer' => ['label' => 'Footer & Social', 'icon' => 'heroicon-o-bars-3-bottom-left', 'sort' => 93],
-        'contact' => ['label' => 'Contact & Live Chat', 'icon' => 'heroicon-o-chat-bubble-left-right', 'sort' => 94],
-        'shipping' => ['label' => 'Shipping & Delivery', 'icon' => 'heroicon-o-truck', 'sort' => 95],
-        'payments' => ['label' => 'Payment Methods', 'icon' => 'heroicon-o-credit-card', 'sort' => 96],
-        'tracking' => ['label' => 'Pixels & Tracking', 'icon' => 'heroicon-o-chart-bar', 'sort' => 97],
-        'couriers' => ['label' => 'Courier API', 'icon' => 'heroicon-o-paper-airplane', 'sort' => 98],
-        'auth-otp' => ['label' => 'Auth, Google & OTP', 'icon' => 'heroicon-o-shield-check', 'sort' => 99],
+        'home-page' => ['label' => 'Home Page', 'icon' => 'heroicon-o-home', 'group' => 'Pages & Content', 'sort' => 13],
+        'hero-slider' => ['label' => 'Hero Slider', 'icon' => 'heroicon-o-photo', 'group' => 'Pages & Content', 'sort' => 14],
+        'about-page' => ['label' => 'About Us Page', 'icon' => 'heroicon-o-information-circle', 'group' => 'Pages & Content', 'sort' => 15],
+        'theme-settings' => ['label' => 'Theme & Colours', 'icon' => 'heroicon-o-paint-brush', 'group' => 'Design & Storefront', 'sort' => 20],
+        'logo-favicon' => ['label' => 'Logo & Favicon', 'icon' => 'heroicon-o-sparkles', 'group' => 'Design & Storefront', 'sort' => 21],
+        'header' => ['label' => 'Header & Breadcrumb', 'icon' => 'heroicon-o-bars-3', 'group' => 'Design & Storefront', 'sort' => 22],
+        'footer' => ['label' => 'Footer & Social', 'icon' => 'heroicon-o-bars-3-bottom-left', 'group' => 'Design & Storefront', 'sort' => 23],
+        'contact' => ['label' => 'Contact & Live Chat', 'icon' => 'heroicon-o-chat-bubble-left-right', 'group' => 'Design & Storefront', 'sort' => 24],
+        'branding' => ['label' => 'Store Identity & SEO', 'icon' => 'heroicon-o-building-storefront', 'group' => 'Setup, Courier & SEO', 'sort' => 30],
+        'couriers' => ['label' => 'Courier API', 'icon' => 'heroicon-o-paper-airplane', 'group' => 'Setup, Courier & SEO', 'sort' => 31],
+        'shipping' => ['label' => 'Shipping & Delivery', 'icon' => 'heroicon-o-truck', 'group' => 'Setup, Courier & SEO', 'sort' => 32],
+        'payments' => ['label' => 'Payment Methods', 'icon' => 'heroicon-o-credit-card', 'group' => 'Setup, Courier & SEO', 'sort' => 33],
+        'tracking' => ['label' => 'Pixels & Tracking', 'icon' => 'heroicon-o-chart-bar', 'group' => 'Setup, Courier & SEO', 'sort' => 34],
+        'auth-otp' => ['label' => 'Auth, Google & OTP', 'icon' => 'heroicon-o-shield-check', 'group' => 'Users & Security', 'sort' => 42],
     ];
+
+    /** @return array<string, array{label: string, icon: string, group: string, sort: int}> */
+    public static function quickNavSections(): array
+    {
+        return self::SETTINGS_SECTIONS;
+    }
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCog6Tooth;
     protected static ?string $title = 'Site settings';
@@ -89,7 +95,7 @@ class ManageSettings extends Page implements HasForms
         foreach (self::SETTINGS_SECTIONS as $section => $configuration) {
             $items[] = NavigationItem::make($configuration['label'])
                 ->key(static::class . '.' . $section)
-                ->group('Site settings')
+                ->group($configuration['group'])
                 ->icon($configuration['icon'])
                 ->sort($configuration['sort'])
                 ->url(static::getUrl(['section' => $section]))
@@ -249,8 +255,8 @@ class ManageSettings extends Page implements HasForms
             'courier.pathao.username' => '',
             'courier.pathao.password' => '',
             'courier.pathao.store_id' => '',
-            'courier.pathao.city_id' => '',
-            'courier.pathao.zone_id' => '',
+            'courier.pathao.city_id' => 1,
+            'courier.pathao.zone_id' => 1,
             'courier.pathao.delivery_type' => 48,
             'courier.pathao.default_weight' => 0.5,
 
@@ -707,13 +713,28 @@ class ManageSettings extends Page implements HasForms
 
                         if (blank($this->data['courier_pathao_store_id'] ?? null) && count($stores) > 0) {
                             $firstStoreId = array_key_first($stores);
-                            $this->data['courier_pathao_store_id'] = (string) $firstStoreId;
+                            $this->data['courier_pathao_store_id'] = $firstStoreId;
                             Setting::put('courier.pathao.store_id', (string) $firstStoreId);
                         }
 
+                        $selectedCity = (int) ($this->data['courier_pathao_city_id'] ?? 1) ?: 1;
+                        if (! isset($cities[$selectedCity]) && count($cities) > 0) {
+                            $selectedCity = (int) array_key_first($cities);
+                        }
+                        $this->data['courier_pathao_city_id'] = $selectedCity;
+                        Setting::put('courier.pathao.city_id', (string) $selectedCity);
+
+                        $zones = $pathao->zoneOptions($selectedCity, true);
+                        $selectedZone = (int) ($this->data['courier_pathao_zone_id'] ?? 0);
+                        if (($selectedZone <= 0 || ! isset($zones[$selectedZone])) && count($zones) > 0) {
+                            $selectedZone = (int) array_key_first($zones);
+                            $this->data['courier_pathao_zone_id'] = $selectedZone;
+                            Setting::put('courier.pathao.zone_id', (string) $selectedZone);
+                        }
+
                         Notification::make()->success()
-                            ->title('Pathao Connected! Stores, Cities & Zones Loaded')
-                            ->body('Found '.count($stores).' store(s) and '.count($cities).' cities. Choose your Store, Default City & Default Zone below and click Save changes.')
+                            ->title('Pathao Connected! Store, Cities & Zones Auto-Configured')
+                            ->body('Loaded '.count($stores).' store(s), '.count($cities).' cities, and '.count($zones).' zones for the selected city. Defaults have been filled automatically!')
                             ->persistent()
                             ->send();
                     } catch (CourierException|\Throwable $e) {
@@ -2182,19 +2203,35 @@ class ManageSettings extends Page implements HasForms
                     TextInput::make('courier_steadfast_secret_key')->label('Secret Key')->password()->revealable(),
                     TextInput::make('courier_steadfast_base_url')->label('Base URL')->prefixIcon('heroicon-o-globe-alt')->default('https://portal.packzy.com/api/v1')->columnSpanFull(),
                 ]),
-            Section::make('Pathao Courier')
-                ->description('Enter your Pathao Hermes API credentials, click "Connect Pathao & Load Cities/Zones" in the top-right header to auto-load your Store, Default City & Default Zone dropdowns, then click Save changes.')
+            Section::make('Pathao Courier — Step 1: API Credentials (merchant.pathao.com থেকে নিন)')
+                ->description('Pathao Merchant Portal -> Developer API থেকে শুধু নিচের ৪টি তথ্য (Client ID, Secret, Username, Password) বসান এবং উপরে ডানদিকের সবুজ "Connect Pathao & Load Cities/Zones" বাটনে ক্লিক করুন।')
                 ->icon('heroicon-o-paper-airplane')
                 ->columns(2)
                 ->schema([
+                    Placeholder::make('pathao_setup_guide')
+                        ->hiddenLabel()
+                        ->columnSpanFull()
+                        ->content(new HtmlString(
+                            '<div style="padding:12px 16px;border-radius:10px;background:rgba(249,115,22,0.08);border:1px solid rgba(249,115,22,0.28);font-size:13px;line-height:1.6;">'
+                            .'<strong>কোথায় কোন তথ্য পাবেন?</strong><br>'
+                            .'• <strong>Client ID, Client Secret, Username ও Password:</strong> আপনার <a href="https://merchant.pathao.com" target="_blank" rel="noopener" style="color:#ea580c;text-decoration:underline;font-weight:600;">merchant.pathao.com</a> প্যানেলের <strong>Developer API</strong> মেনু থেকে পাবেন।<br>'
+                            .'• <strong>Store, Default City, Default Zone, Delivery Type ও Weight:</strong> এগুলো Pathao থেকে খুঁজতে হবে না! উপরে ৪টি API তথ্য দিয়ে <strong>"Connect Pathao & Load Cities/Zones"</strong> চাপলেই অটোমেটিক লোড ও সেট হয়ে যাবে। আর অর্ডার পাঠানোর সময় কাস্টমারের ঠিকানা থেকে জেলা ও জোন সিস্টেম নিজেই অটো-ডিটেক্ট করবে।'
+                            .'</div>'
+                        )),
                     TextInput::make('courier_pathao_base_url')->label('Base URL')->prefixIcon('heroicon-o-globe-alt')->default('https://api-hermes.pathao.com')->columnSpanFull(),
-                    TextInput::make('courier_pathao_client_id')->label('Client ID'),
-                    TextInput::make('courier_pathao_client_secret')->label('Client Secret')->password()->revealable(),
-                    TextInput::make('courier_pathao_username')->label('Username / Merchant Email'),
-                    TextInput::make('courier_pathao_password')->label('Password')->password()->revealable(),
+                    TextInput::make('courier_pathao_client_id')->label('Client ID')->placeholder('Pathao Developer API Client ID'),
+                    TextInput::make('courier_pathao_client_secret')->label('Client Secret')->password()->revealable()->placeholder('Pathao Developer API Client Secret'),
+                    TextInput::make('courier_pathao_username')->label('Username (Pathao Login Email)')->placeholder('merchant@email.com'),
+                    TextInput::make('courier_pathao_password')->label('Password (Pathao Login Password)')->password()->revealable(),
+                ]),
 
+            Section::make('Pathao Courier — Step 2: Store & Parcel Defaults (অটোমেটিক / বিল্ট-ইন সেটিংস)')
+                ->description('এগুলো আপনার স্টোরের ডিফল্ট পার্সেল সেটিংস (Pathao থেকে কোনো কোড আনতে হবে না)। কাস্টমারের ঠিকানা থেকে জেলা ও থানা অটো-ডিটেক্ট না হলে নিচের ডিফল্টগুলো ব্যবহৃত হবে এবং প্রতি অর্ডারে পাঠানোর সময়ও পরিবর্তন করা যাবে।')
+                ->icon('heroicon-o-adjustments-horizontal')
+                ->columns(2)
+                ->schema([
                     Select::make('courier_pathao_store_id')
-                        ->label('Pathao Store')
+                        ->label('Pathao Pickup Store')
                         ->options(function (): array {
                             $stores = app(PathaoCourier::class)->storeOptions();
                             $current = Setting::get('courier.pathao.store_id');
@@ -2206,21 +2243,31 @@ class ManageSettings extends Page implements HasForms
                         })
                         ->searchable()
                         ->native(false)
-                        ->placeholder('Click "Connect Pathao & Load Cities/Zones" above to load stores')
-                        ->helperText('Or enter numeric Store ID if known — auto-populated when Pathao connects.'),
+                        ->placeholder('Click "Connect Pathao & Load Cities/Zones" above to auto-load your store')
+                        ->helperText('Pathao প্যানেলে তৈরি করা আপনার স্টোর কানেক্ট করলেই অটোমেটিক সিলেক্ট হয়ে যাবে।'),
+
+                    Select::make('courier_pathao_delivery_type')
+                        ->label('Default Delivery Type')
+                        ->native(false)
+                        ->options(PathaoCourier::DELIVERY_TYPES)
+                        ->default(48)
+                        ->helperText('সাধারণ কুরিয়ার ডেলিভারির জন্য Normal Delivery (48 Hours) রাখুন।'),
 
                     Select::make('courier_pathao_city_id')
-                        ->label('Default Recipient City')
+                        ->label('Default Fallback City')
                         ->options(fn (): array => app(PathaoCourier::class)->cityOptions())
                         ->searchable()
                         ->native(false)
                         ->live()
                         ->default(1)
-                        ->afterStateUpdated(fn ($set) => $set('courier_pathao_zone_id', null))
-                        ->helperText('Select default city (e.g. Dhaka = City ID 1).'),
+                        ->afterStateUpdated(function ($set, $state): void {
+                            $zones = app(PathaoCourier::class)->zoneOptions((int) ($state ?: 1));
+                            $set('courier_pathao_zone_id', array_key_first($zones) ?: 1);
+                        })
+                        ->helperText('ঠিকানা থেকে জেলা বোঝা না গেলে এই ডিফল্ট জেলা ব্যবহৃত হবে (যেমন: Dhaka)।'),
 
                     Select::make('courier_pathao_zone_id')
-                        ->label('Default Recipient Zone')
+                        ->label('Default Fallback Zone')
                         ->options(function ($get): array {
                             $cityId = (int) ($get('courier_pathao_city_id') ?: 1);
 
@@ -2229,11 +2276,17 @@ class ManageSettings extends Page implements HasForms
                         ->searchable()
                         ->native(false)
                         ->default(1)
-                        ->helperText('Zones load automatically from Pathao for the selected City once API credentials are connected.'),
+                        ->helperText('Pathao কানেক্ট করলে নির্বাচিত জেলার সব জোন অটোমেটিক লোড হবে।'),
 
-                    Select::make('courier_pathao_delivery_type')->label('Delivery type')->native(false)
-                        ->options([48 => 'Normal Delivery (48h)', 12 => 'On Demand / Express (12h)'])->default(48),
-                    TextInput::make('courier_pathao_default_weight')->label('Default weight (kg)')->suffix('kg')->numeric()->default(0.5),
+                    TextInput::make('courier_pathao_default_weight')
+                        ->label('Default Parcel Weight (kg)')
+                        ->suffix('kg')
+                        ->numeric()
+                        ->minValue(0.5)
+                        ->maxValue(10)
+                        ->step(0.5)
+                        ->default(0.5)
+                        ->helperText('Pathao-তে সর্বনিম্ন ওজন 0.5 kg। গ্যাজেট/ছোট পার্সেলের জন্য 0.5 রাখুন (বড় পার্সেলে অর্ডার পাঠানোর সময় বদলানো যাবে)।'),
                 ]),
         ]);
     }

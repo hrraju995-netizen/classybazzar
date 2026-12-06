@@ -168,18 +168,223 @@ html.dark {
 .fi-sidebar-nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .18); border-radius: 999px; }
 
 /* ============================================================
-   TOPBAR & DROPDOWNS
+   TOPBAR & DROPDOWNS (Single-line, zero overflow/clipping)
    ============================================================ */
 .fi-topbar {
     background: var(--cb-surface) !important;
     box-shadow: 0 1px 0 var(--cb-border) !important;
     border-bottom: 1px solid var(--cb-border) !important;
 }
-.fi-topbar-ctn { background: var(--cb-surface) !important; }
+.fi-topbar-ctn {
+    background: var(--cb-surface) !important;
+    overflow-x: clip;
+}
+.fi-topbar nav,
+.fi-topbar > div {
+    flex-wrap: nowrap !important;
+    gap: 0.5rem !important;
+    min-width: 0;
+}
 .fi-topbar .fi-logo,
 .fi-topbar a.fi-logo {
     font-weight: 700;
     color: var(--cb-text) !important;
+    white-space: nowrap;
+}
+
+/* Constrain Global Search box so it never pushes Avatar off-screen */
+.fi-global-search-ctn,
+.fi-global-search {
+    width: auto !important;
+    max-width: 13.5rem !important;
+    min-width: 0 !important;
+    flex-shrink: 1 !important;
+}
+.fi-global-search-field .fi-input-wrp {
+    height: 2.15rem !important;
+}
+
+/* Custom Topbar Quick Action Buttons (Live Store / Account / Logout) */
+.cb-topbar-actions {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 0.375rem;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.cb-topbar-logout-form {
+    display: inline-flex;
+    margin: 0;
+}
+.cb-topbar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    height: 2.1rem;
+    padding: 0 0.65rem;
+    border-radius: 0.6rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    border: 1px solid var(--cb-border);
+}
+.cb-topbar-btn__icon {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+}
+.cb-topbar-btn--neutral {
+    background: var(--cb-surface-alt);
+    color: var(--cb-text-secondary);
+}
+.cb-topbar-btn--neutral:hover {
+    background: var(--cb-primary-soft);
+    border-color: var(--cb-primary-border);
+    color: var(--cb-primary);
+}
+.cb-topbar-btn--danger {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #dc2626;
+}
+.cb-topbar-btn--danger:hover {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+}
+html.dark .cb-topbar-btn--danger {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #f87171;
+}
+html.dark .cb-topbar-btn--danger:hover {
+    background: #ef4444;
+    color: #ffffff;
+}
+
+/* Settings Quick-Jump Horizontal Pill Bar */
+.cb-settings-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    overflow-x: auto;
+    padding: 0.4rem;
+    margin-bottom: 1.15rem;
+    background: var(--cb-surface);
+    border: 1px solid var(--cb-border);
+    border-radius: 0.85rem;
+    box-shadow: var(--cb-shadow);
+    scrollbar-width: thin;
+}
+.cb-settings-nav::-webkit-scrollbar {
+    height: 4px;
+}
+.cb-settings-nav::-webkit-scrollbar-thumb {
+    background: var(--cb-input-border);
+    border-radius: 999px;
+}
+.cb-settings-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.42rem 0.8rem;
+    border-radius: 0.6rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--cb-text-secondary);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+.cb-settings-pill:hover {
+    background: var(--cb-surface-alt);
+    color: var(--cb-primary);
+}
+.cb-settings-pill.is-active {
+    background: linear-gradient(135deg, #f97316, #ea580c);
+    color: #ffffff !important;
+    box-shadow: 0 3px 10px rgba(234, 88, 12, 0.3);
+}
+
+/* Compact Sidebar Items so groups sit neatly */
+.fi-sidebar-nav {
+    padding-top: 0.65rem !important;
+    padding-bottom: 1.25rem !important;
+    gap: 0.5rem !important;
+}
+.fi-sidebar-item-btn {
+    padding-top: 0.42rem !important;
+    padding-bottom: 0.42rem !important;
+    font-size: 0.84rem !important;
+}
+
+/* Responsive adjustments for Laptops (< 1280px) & Phones (< 768px) */
+@media (max-width: 1279px) {
+    .cb-topbar-btn--account .cb-topbar-btn__label {
+        display: none;
+    }
+    .cb-topbar-btn--account {
+        padding: 0 0.5rem;
+    }
+    .fi-global-search-ctn,
+    .fi-global-search {
+        max-width: 10.5rem !important;
+    }
+}
+
+@media (max-width: 1023px) {
+    .cb-topbar-btn__label {
+        display: none;
+    }
+    .cb-topbar-btn {
+        padding: 0 0.5rem;
+        width: 2.1rem;
+    }
+    .fi-global-search-ctn,
+    .fi-global-search {
+        max-width: 8.5rem !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .cb-banner {
+        padding: 1.15rem 1.25rem;
+        border-radius: 0.9rem;
+    }
+    .cb-banner__title {
+        font-size: 1.25rem;
+    }
+    .cb-banner__actions {
+        width: 100%;
+    }
+    .cb-btn {
+        flex: 1;
+        text-align: center;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.8rem;
+    }
+    .fi-section-header {
+        padding: 0.85rem 1rem !important;
+    }
+    .fi-section-content {
+        padding: 1rem !important;
+    }
+    .fi-header {
+        gap: 0.75rem !important;
+    }
+    .fi-header-actions-ctn {
+        flex-wrap: wrap !important;
+        gap: 0.4rem !important;
+    }
+    .fi-global-search-ctn,
+    .fi-global-search {
+        display: none !important;
+    }
 }
 
 .fi-dropdown-panel,

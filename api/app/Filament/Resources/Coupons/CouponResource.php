@@ -20,6 +20,8 @@ class CouponResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTicket;
 
+    protected static \UnitEnum|string|null $navigationGroup = 'Shop & Orders';
+
     protected static ?int $navigationSort = 4;
 
     public static function canAccess(): bool
